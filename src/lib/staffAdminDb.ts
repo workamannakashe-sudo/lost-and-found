@@ -87,12 +87,17 @@ export interface ReturnRow {
 export interface AdminLostRow {
   id: string;
   item_name: string;
+  category_id: number;
+  brand: string;
+  colour: string;
+  description: string;
   poster_name: string;
   place: string;
   lost_date: string;
   status: string;
   created_at: string;
   categories?: { name: string } | null;
+  lost_secrets?: { hidden_detail: string } | Array<{ hidden_detail: string }> | null;
 }
 
 export interface PersonRow {
@@ -365,11 +370,58 @@ export async function fetchAdminDashboard() {
 export async function fetchAdminLostPosts(): Promise<AdminLostRow[]> {
   const { data, error } = await supabase
     .from('lost_posts')
-    .select('id, item_name, poster_name, place, lost_date, status, created_at, categories(name)')
+    .select(
+      'id, item_name, category_id, brand, colour, description, poster_name, place, lost_date, status, created_at, categories(name), lost_secrets(hidden_detail)'
+    )
     .order('created_at', { ascending: false })
     .limit(100);
   if (error) throw new Error(error.message);
   return (data ?? []) as unknown as AdminLostRow[];
+}
+
+export async function updateFoundItem(input: {
+  id: string;
+  item_name: string;
+  category_id: number;
+  brand: string;
+  colour: string;
+  description: string;
+  place: string;
+  found_date: string;
+  shelf: string;
+  hidden_detail: string;
+}): Promise<void> {
+  const { error } = await supabase.rpc('update_found_item', {
+    p_id: input.id,
+    p: {
+      item_name: input.item_name.trim(),
+      category_id: input.category_id,
+      brand: input.brand.trim(),
+      colour: input.colour.trim(),
+      description: input.description.trim(),
+      place: input.place.trim(),
+      found_date: input.found_date,
+      shelf: input.shelf.trim(),
+      hidden_detail: input.hidden_detail.trim(),
+    },
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function deleteLostPost(id: string, reason: string): Promise<void> {
+  const { error } = await supabase.rpc('delete_lost_post', {
+    p_id: id,
+    p_reason: reason.trim(),
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function deleteFoundItem(id: string, reason: string): Promise<void> {
+  const { error } = await supabase.rpc('delete_found_item', {
+    p_id: id,
+    p_reason: reason.trim(),
+  });
+  if (error) throw new Error(error.message);
 }
 
 export async function fetchAdminFoundItems(): Promise<StaffFoundRow[]> {
