@@ -101,7 +101,7 @@ export function LoginPage() {
         type="button"
         onClick={handleGoogleLogin}
         disabled={oauthBusy || submitting}
-        className="clay-btn flex min-h-[48px] w-full items-center justify-center gap-3 px-4 text-sm font-semibold text-slate-900 disabled:opacity-60"
+        className="sipna-auth-google flex min-h-[48px] w-full items-center justify-center gap-3 rounded-full px-4 text-sm font-semibold text-[#122544] disabled:opacity-60"
       >
         {oauthBusy ? (
           <Loader2 className="h-4 w-4 animate-spin" />
@@ -128,7 +128,7 @@ export function LoginPage() {
         <span>{oauthBusy ? 'Redirecting to Google...' : 'Continue with Google'}</span>
       </button>
 
-      <div className="my-5 flex items-center gap-3 text-xs font-medium text-slate-400">
+      <div className="my-5 flex items-center gap-3 text-xs font-semibold text-slate-400">
         <div className="h-px flex-1 bg-slate-200" />
         <span>OR</span>
         <div className="h-px flex-1 bg-slate-200" />
@@ -136,7 +136,7 @@ export function LoginPage() {
 
       <form onSubmit={handleEmailLogin} className="space-y-4" noValidate>
         <div>
-          <label htmlFor="login-email" className="block text-xs font-semibold text-slate-700">
+          <label htmlFor="login-email" className="block text-[13px] font-semibold text-[#122544]">
             Email
           </label>
           <input
@@ -146,18 +146,18 @@ export function LoginPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
-            className="clay-input mt-1.5 min-h-[46px] w-full px-3.5 text-sm text-slate-900"
+            className="sipna-auth-input mt-1.5 min-h-[46px] w-full rounded-full px-4 text-sm text-slate-900"
           />
         </div>
 
         <div>
           <div className="flex items-center justify-between">
-            <label htmlFor="login-password" className="block text-xs font-semibold text-slate-700">
+            <label htmlFor="login-password" className="block text-[13px] font-semibold text-[#122544]">
               Password
             </label>
             <Link
               to="/forgot"
-              className="text-xs font-semibold text-[#48719c] hover:underline"
+              className="text-xs font-semibold text-[#1e63ad] hover:underline"
             >
               Forgot password?
             </Link>
@@ -170,13 +170,13 @@ export function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="At least 10 characters"
-              className="clay-input min-h-[46px] w-full pr-11 pl-3.5 text-sm text-slate-900"
+              className="sipna-auth-input min-h-[46px] w-full rounded-full pr-11 pl-4 text-sm text-slate-900"
             />
             <button
               type="button"
               onClick={() => setShowPassword((v) => !v)}
               aria-label={showPassword ? 'Hide password' : 'Show password'}
-              className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-500 hover:text-slate-800"
+              className="absolute inset-y-0 right-1 flex w-10 items-center justify-center text-slate-500 hover:text-[#122544]"
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
@@ -186,7 +186,7 @@ export function LoginPage() {
         <button
           type="submit"
           disabled={submitting || oauthBusy}
-          className="clay-btn-lost flex min-h-[48px] w-full items-center justify-center gap-2 px-4 text-sm font-semibold disabled:opacity-60"
+          className="sipna-auth-submit flex min-h-[50px] w-full items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-white disabled:opacity-60"
         >
           {submitting ? (
             <>
@@ -202,9 +202,9 @@ export function LoginPage() {
         </button>
       </form>
 
-      <p className="mt-5 text-center text-sm text-slate-600">
+      <p className="mt-5 text-center text-[13.5px] text-slate-600">
         New student or staff?{' '}
-        <Link to="/register" className="font-semibold text-[#48719c] hover:underline">
+        <Link to="/register" className="font-semibold text-[#1e63ad] hover:underline">
           Create account
         </Link>
       </p>

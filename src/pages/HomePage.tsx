@@ -86,7 +86,7 @@ export function HomePage() {
           </div>
           <Link
             to="/lost/new"
-            className="clay-btn-found inline-flex min-h-[46px] shrink-0 items-center justify-center gap-2 px-5 text-sm font-semibold"
+            className="clay-btn-found inline-flex min-h-[46px] shrink-0 items-center justify-center gap-2 !rounded-full px-5 text-sm font-semibold"
           >
             <PlusCircle className="h-4 w-4" />
             <span>Report lost item</span>
