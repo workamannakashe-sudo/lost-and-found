@@ -319,7 +319,11 @@ export function MyPostsPage() {
                     type="date"
                     max={getTodayInputDate()}
                     value={editDate}
-                    onChange={(e) => setEditDate(e.target.value)}
+                    onChange={(e) => {
+                      const today = getTodayInputDate();
+                      const val = e.target.value;
+                      setEditDate(val && val > today ? today : val || today);
+                    }}
                     className="clay-input mt-1 min-h-[44px] w-full px-3 text-sm"
                   />
                 </div>

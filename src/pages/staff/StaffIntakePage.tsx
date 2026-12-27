@@ -211,7 +211,11 @@ export function StaffIntakePage() {
                     type="date"
                     max={getTodayInputDate()}
                     value={foundDate}
-                    onChange={(e) => setFoundDate(e.target.value)}
+                    onChange={(e) => {
+                      const today = getTodayInputDate();
+                      const val = e.target.value;
+                      setFoundDate(val && val > today ? today : val || today);
+                    }}
                     className="clay-input mt-1.5 min-h-[46px] w-full px-3.5 text-sm"
                   />
                 </div>

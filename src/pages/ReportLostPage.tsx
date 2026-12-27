@@ -195,7 +195,11 @@ export function ReportLostPage() {
                   type="date"
                   max={getTodayInputDate()}
                   value={lostDate}
-                  onChange={(e) => setLostDate(e.target.value)}
+                  onChange={(e) => {
+                    const today = getTodayInputDate();
+                    const val = e.target.value;
+                    setLostDate(val && val > today ? today : val || today);
+                  }}
                   className="clay-input mt-1.5 min-h-[46px] w-full px-3.5 text-sm text-slate-900"
                 />
               </div>

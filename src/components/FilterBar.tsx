@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { CAMPUS_LOCATION_SUGGESTIONS } from '../lib/constants';
-import { cn } from '../lib/utils';
+import { cn, getTodayInputDate } from '../lib/utils';
 import type { Category, FeedFilters, FeedTab } from '../types';
 
 interface FilterBarProps {
@@ -142,8 +142,13 @@ export function FilterBar({ filters, categories, onChange, onReset }: FilterBarP
               <input
                 id="filter-date"
                 type="date"
+                max={getTodayInputDate()}
                 value={filters.date}
-                onChange={(e) => onChange({ date: e.target.value })}
+                onChange={(e) => {
+                  const today = getTodayInputDate();
+                  const val = e.target.value;
+                  onChange({ date: val && val > today ? today : val });
+                }}
                 className="clay-input min-h-[42px] w-full px-3 text-sm text-slate-900"
               />
               {(activeExtras > 0 || filters.search) && (
