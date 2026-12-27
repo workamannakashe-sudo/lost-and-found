@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ItemPhoto } from './ItemPhoto';
 import { getSignedPostImageUrl } from '../lib/db';
+import { cn } from '../lib/utils';
 import type { FeedTab } from '../types';
 
 interface PostThumbnailProps {
@@ -18,7 +19,7 @@ export function PostThumbnail({
   alt,
   kind,
   category,
-  className = 'h-16 w-20 shrink-0 rounded-[14px]',
+  className = 'h-16 w-20 rounded-[14px]',
 }: PostThumbnailProps) {
   const isDirectUrl = Boolean(
     path && (path.startsWith('/') || path.startsWith('http://') || path.startsWith('https://'))
@@ -44,13 +45,15 @@ export function PostThumbnail({
   }, [path, showPhoto, isDirectUrl]);
 
   return (
-    <ItemPhoto
-      src={showPhoto ? url : ''}
-      alt={alt}
-      type={kind}
-      category={category}
-      aspectClass=""
-      className={className}
-    />
+    <div className={cn('shrink-0 overflow-hidden', className)}>
+      <ItemPhoto
+        src={showPhoto ? url : ''}
+        alt={alt}
+        type={kind}
+        category={category}
+        aspectClass="h-full"
+        className="h-full w-full rounded-[inherit]"
+      />
+    </div>
   );
 }

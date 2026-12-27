@@ -112,7 +112,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {/* Desktop navigation */}
           <nav
             aria-label="Primary navigation"
-            className="no-scrollbar hidden min-w-0 flex-1 items-center justify-center gap-1 overflow-x-auto lg:flex"
+            className="hidden min-w-0 flex-1 flex-wrap items-center justify-center gap-1 lg:flex"
           >
             {allNav.map((item) => {
               const Icon = item.icon;
@@ -123,7 +123,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   end={item.to === '/' || item.to === '/staff'}
                   className={({ isActive }) =>
                     cn(
-                      'relative flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[14px] px-2.5 text-xs font-semibold transition-colors xl:px-3',
+                      'relative flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[14px] px-2.5 text-xs font-semibold transition-colors',
                       isActive
                         ? 'bg-[#5a87b4] text-white shadow-sm'
                         : 'text-slate-700 hover:bg-[#edf3f9] hover:text-slate-900'
@@ -143,7 +143,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
 
           <div className="flex shrink-0 items-center gap-2">
-            <span className="hidden whitespace-nowrap rounded-full bg-[#edf3f9] px-2.5 py-1 text-[11px] font-semibold text-[#48719c] xl:inline-block">
+            <span className="hidden whitespace-nowrap rounded-full bg-[#edf3f9] px-2.5 py-1 text-[11px] font-semibold text-[#48719c] 2xl:inline-block">
               {profile?.name ? `${profile.name} · ` : ''}
               {roleLabel}
             </span>
