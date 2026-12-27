@@ -22,21 +22,33 @@ const STATUS_META: Record<string, { label: string; className: string }> = {
 
 export const FeedCard = memo(function FeedCard({ item }: FeedCardProps) {
   const isLost = item.kind === 'lost';
-  const [photoUrl, setPhotoUrl] = useState('');
+  const isDirectUrl = Boolean(
+    item.image_path &&
+      (item.image_path.startsWith('/') ||
+        item.image_path.startsWith('http://') ||
+        item.image_path.startsWith('https://'))
+  );
+  const [photoUrl, setPhotoUrl] = useState(() =>
+    item.show_photo && isDirectUrl ? item.image_path ?? '' : ''
+  );
 
   useEffect(() => {
     let active = true;
-    if (item.show_photo && item.image_path) {
-      getSignedPostImageUrl(item.image_path).then((url) => {
-        if (active) setPhotoUrl(url);
-      });
-    } else {
+    if (!item.show_photo || !item.image_path) {
       setPhotoUrl('');
+      return;
     }
+    if (isDirectUrl) {
+      setPhotoUrl(item.image_path);
+      return;
+    }
+    getSignedPostImageUrl(item.image_path).then((url) => {
+      if (active) setPhotoUrl(url);
+    });
     return () => {
       active = false;
     };
-  }, [item.show_photo, item.image_path]);
+  }, [item.show_photo, item.image_path, isDirectUrl]);
 
   const statusMeta = STATUS_META[item.status] ?? {
     label: item.status,

@@ -90,13 +90,11 @@ export function ItemPhoto({
             src={src}
             alt={alt}
             referrerPolicy="no-referrer"
-            loading="lazy"
             decoding="async"
             onLoad={() => setLoaded(true)}
             onError={() => setFailed(true)}
             className={cn(
-              'h-full w-full object-cover transition-opacity duration-300',
-              loaded ? 'opacity-100' : 'opacity-0',
+              'relative z-10 h-full w-full object-cover',
               imgClassName
             )}
           />

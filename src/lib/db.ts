@@ -14,6 +14,9 @@ const signedUrlCache = new Map<string, { url: string; expiresAt: number }>();
 
 export async function getSignedPostImageUrl(path: string | null | undefined): Promise<string> {
   if (!path) return '';
+  if (path.startsWith('/') || path.startsWith('http://') || path.startsWith('https://')) {
+    return path;
+  }
   const cached = signedUrlCache.get(path);
   if (cached && cached.expiresAt > Date.now() + 60_000) {
     return cached.url;
