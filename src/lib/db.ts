@@ -305,20 +305,23 @@ export async function updateLostPost(input: {
   description: string;
   place: string;
   lost_date: string;
-  hidden_detail: string;
+  hidden_detail?: string;
 }): Promise<void> {
+  const payload: Record<string, unknown> = {
+    item_name: input.item_name.trim(),
+    category_id: input.category_id,
+    brand: input.brand.trim(),
+    colour: input.colour.trim(),
+    description: input.description.trim(),
+    place: input.place.trim(),
+    lost_date: input.lost_date,
+  };
+  if (input.hidden_detail !== undefined) {
+    payload.hidden_detail = input.hidden_detail.trim();
+  }
   const { error } = await supabase.rpc('update_lost_post', {
     p_id: input.id,
-    p: {
-      item_name: input.item_name.trim(),
-      category_id: input.category_id,
-      brand: input.brand.trim(),
-      colour: input.colour.trim(),
-      description: input.description.trim(),
-      place: input.place.trim(),
-      lost_date: input.lost_date,
-      hidden_detail: input.hidden_detail.trim(),
-    },
+    p: payload,
   });
   if (error) {
     if (error.message.includes('update_lost_post')) {

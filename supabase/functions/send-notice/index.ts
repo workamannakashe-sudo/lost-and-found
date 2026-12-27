@@ -1,13 +1,25 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+const MAX_EMAIL_ATTEMPTS = 3;
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
+function json(body: Record<string, unknown>, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
+  }
+  if (req.method !== 'POST') {
+    return json({ error: 'Method not allowed' }, 405);
   }
 
   try {
@@ -24,44 +36,50 @@ Deno.serve(async (req) => {
 
     const { data: rank, error: rankErr } = await userClient.rpc('my_rank');
     if (rankErr || Number(rank) < 2) {
-      return new Response(JSON.stringify({ error: 'Staff access required' }), {
-        status: 403,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
+      return json({ error: 'Staff access required' }, 403);
     }
 
     const { notificationId } = (await req.json()) as { notificationId?: string };
     if (!notificationId) {
-      return new Response(JSON.stringify({ error: 'notificationId required' }), {
-        status: 400,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
+      return json({ error: 'notificationId required' }, 400);
     }
 
     const adminClient = createClient(supabaseUrl, serviceKey);
     const { data: notice, error: nErr } = await adminClient
       .from('notifications')
-      .select('id, user_id, message, email_status, profiles(email, name)')
+      .select('id, user_id, message, email_status, email_attempts, profiles(email, name)')
       .eq('id', notificationId)
       .single();
 
     if (nErr || !notice) {
-      return new Response(JSON.stringify({ error: 'Notification not found' }), {
-        status: 404,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
+      return json({ error: 'Notification not found' }, 404);
     }
 
+    if (notice.email_status === 'sent') {
+      return json({ email_status: 'sent', error: 'Notice already sent' }, 409);
+    }
+
+    const currentAttempts = Number(notice.email_attempts ?? 0);
+    if (currentAttempts >= MAX_EMAIL_ATTEMPTS) {
+      return json(
+        { email_status: 'failed', error: `Retry limit (${MAX_EMAIL_ATTEMPTS}) reached` },
+        429
+      );
+    }
+
+    const nextAttempts = currentAttempts + 1;
     const recipient = Array.isArray(notice.profiles) ? notice.profiles[0] : notice.profiles;
+
     if (!brevoKey || !senderEmail || !recipient?.email) {
       await adminClient
         .from('notifications')
-        .update({ email_status: 'failed' })
+        .update({ email_status: 'failed', email_attempts: nextAttempts })
         .eq('id', notificationId);
-      return new Response(
-        JSON.stringify({ email_status: 'failed', error: 'Brevo secrets or recipient missing' }),
-        { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
+      return json({
+        email_status: 'failed',
+        attempts: nextAttempts,
+        error: 'Brevo secrets or recipient missing',
+      });
     }
 
     const res = await fetch('https://api.brevo.com/v3/smtp/email', {
@@ -81,17 +99,14 @@ Deno.serve(async (req) => {
     const newStatus = res.ok ? 'sent' : 'failed';
     await adminClient
       .from('notifications')
-      .update({ email_status: newStatus })
+      .update({ email_status: newStatus, email_attempts: nextAttempts })
       .eq('id', notificationId);
 
-    return new Response(JSON.stringify({ email_status: newStatus }), {
-      status: 200,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    return json({ email_status: newStatus, attempts: nextAttempts });
   } catch (err) {
-    return new Response(
-      JSON.stringify({ error: err instanceof Error ? err.message : 'Unexpected error' }),
-      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+    return json(
+      { error: err instanceof Error ? err.message : 'Unexpected error' },
+      500
     );
   }
 });

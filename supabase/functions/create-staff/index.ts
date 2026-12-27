@@ -5,9 +5,19 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
+function json(body: Record<string, unknown>, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
+  }
+  if (req.method !== 'POST') {
+    return json({ error: 'Method not allowed' }, 405);
   }
 
   try {
@@ -22,94 +32,85 @@ Deno.serve(async (req) => {
 
     const { data: rank, error: rankErr } = await userClient.rpc('my_rank');
     if (rankErr || Number(rank) < 3) {
-      return new Response(JSON.stringify({ error: 'Admin (aal2) access required' }), {
-        status: 403,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
+      return json({ error: 'Admin (aal2) access required' }, 403);
     }
 
     const { data: actorData } = await userClient.auth.getUser();
     const body = (await req.json()) as {
       name?: string;
       email?: string;
-      password?: string;
+      redirectTo?: string;
     };
 
     const name = String(body.name ?? '').trim();
     const email = String(body.email ?? '').trim().toLowerCase();
-    const password = String(body.password ?? '');
 
     if (!name || !/^[^@ ]+@[^@ ]+\.[^@ ]+$/.test(email)) {
-      return new Response(JSON.stringify({ error: 'Valid name and email are required' }), {
-        status: 400,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
-    }
-    if (password.length < 10) {
-      return new Response(JSON.stringify({ error: 'Password must be at least 10 characters' }), {
-        status: 400,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
+      return json({ error: 'Valid name and email are required' }, 400);
     }
 
     const adminClient = createClient(supabaseUrl, serviceKey);
 
-    // 1. Ensure allowed_users has this staff member
-    const { error: allowErr } = await adminClient
+    // Reject if email already exists in allowed_users or profiles.
+    // Never reset passwords and never modify existing users' roles.
+    const [{ data: existingAllow, error: allowCheckErr }, { data: existingProf, error: profCheckErr }] =
+      await Promise.all([
+        adminClient.from('allowed_users').select('email, role').eq('email', email).maybeSingle(),
+        adminClient.from('profiles').select('id, role').eq('email', email).maybeSingle(),
+      ]);
+
+    if (allowCheckErr) throw allowCheckErr;
+    if (profCheckErr) throw profCheckErr;
+
+    if (existingAllow) {
+      return json({ error: 'This email is already in allowed_users.' }, 409);
+    }
+    if (existingProf) {
+      return json({ error: 'This email already has an existing account in profiles.' }, 409);
+    }
+
+    // Insert (never upsert) into allowed_users as staff.
+    const { error: insertErr } = await adminClient
       .from('allowed_users')
-      .upsert({ email, name, role: 'staff', active: true }, { onConflict: 'email' });
-    if (allowErr) throw allowErr;
+      .insert({ email, name, role: 'staff', active: true });
 
-    // 2. Create auth user with password (auto-confirmed)
-    const { data: created, error: createErr } = await adminClient.auth.admin.createUser({
-      email,
-      password,
-      email_confirm: true,
-      user_metadata: { name },
-    });
-
-    if (createErr) {
-      // If user already exists, update password and confirm email
-      const { data: existingProf } = await adminClient
-        .from('profiles')
-        .select('id')
-        .eq('email', email)
-        .maybeSingle();
-      if (!existingProf?.id) {
-        throw createErr;
+    if (insertErr) {
+      if (insertErr.code === '23505') {
+        return json({ error: 'This email is already in allowed_users.' }, 409);
       }
-      const { error: updErr } = await adminClient.auth.admin.updateUserById(existingProf.id, {
-        password,
-        email_confirm: true,
-      });
-      if (updErr) throw updErr;
-      await adminClient
-        .from('profiles')
-        .update({ role: 'staff', active: true, name })
-        .eq('id', existingProf.id);
-    } else if (created?.user?.id) {
-      await adminClient
-        .from('profiles')
-        .upsert(
-          { id: created.user.id, email, name, role: 'staff', active: true },
-          { onConflict: 'id' }
-        );
+      throw insertErr;
+    }
+
+    // Send invite so the staff member chooses their own password.
+    const inviteOptions: { data: { name: string }; redirectTo?: string } = {
+      data: { name },
+    };
+    if (body.redirectTo && /^https?:\/\//.test(body.redirectTo)) {
+      inviteOptions.redirectTo = body.redirectTo;
+    }
+
+    const { error: inviteErr } = await adminClient.auth.admin.inviteUserByEmail(
+      email,
+      inviteOptions
+    );
+
+    if (inviteErr) {
+      // Roll back the allowed_users row so a failed invite does not leave stale state.
+      await adminClient.from('allowed_users').delete().eq('email', email);
+      return json({ error: inviteErr.message }, 400);
     }
 
     await adminClient.from('audit_log').insert({
       actor: actorData?.user?.id ?? null,
-      action: 'staff_created_with_password',
+      action: 'staff_invited',
       target: email,
     });
 
-    return new Response(JSON.stringify({ ok: true, email }), {
-      status: 200,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    return json({ ok: true, email }, 200);
   } catch (err) {
-    return new Response(
-      JSON.stringify({ error: err instanceof Error ? err.message : 'Could not create staff' }),
-      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+    return json(
+      { error: err instanceof Error ? err.message : 'Could not invite staff' },
+      500
     );
   }
 });

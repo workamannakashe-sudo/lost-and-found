@@ -1,67 +1,213 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-Deno.serve(async () => {
+const PAGE_SIZE = 1000;
+const REMOVE_BATCH = 100;
+
+function json(body: Record<string, unknown>, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+function constantTimeEqual(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const bufA = enc.encode(a);
+  const bufB = enc.encode(b);
+  if (bufA.length !== bufB.length) return false;
+  let diff = 0;
+  for (let i = 0; i < bufA.length; i++) {
+    diff |= bufA[i] ^ bufB[i];
+  }
+  return diff === 0;
+}
+
+Deno.serve(async (req) => {
+  if (req.method !== 'POST') {
+    return json({ error: 'Method not allowed' }, 405);
+  }
+
   try {
+    const expectedSecret = Deno.env.get('CLEANUP_SECRET') ?? '';
+    if (!expectedSecret) {
+      return json({ error: 'CLEANUP_SECRET is not configured' }, 500);
+    }
+
+    const providedSecret = req.headers.get('x-cleanup-secret') ?? '';
+    if (!providedSecret || !constantTimeEqual(providedSecret, expectedSecret)) {
+      return json({ error: 'Unauthorized' }, 401);
+    }
+
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
     const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const adminClient = createClient(supabaseUrl, serviceKey);
 
-    // 1. Delete return photos older than 90 days and null photo_path
+    // ===== PHASE A: Read everything with full pagination; abort before deleting anything on ANY error =====
+
+    // 1. Paginate all returns older than 90 days that still have a photo_path
     const cutoff90 = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
-    const { data: oldReturns } = await adminClient
-      .from('returns')
-      .select('id, photo_path')
-      .not('photo_path', 'is', null)
-      .lt('created_at', cutoff90);
+    const oldReturns: Array<{ id: string; photo_path: string }> = [];
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+      const { data, error } = await adminClient
+        .from('returns')
+        .select('id, photo_path')
+        .not('photo_path', 'is', null)
+        .lt('created_at', cutoff90)
+        .order('id', { ascending: true })
+        .range(offset, offset + PAGE_SIZE - 1);
 
-    const oldPaths = (oldReturns ?? [])
-      .map((r) => r.photo_path)
-      .filter((p): p is string => Boolean(p));
-
-    if (oldPaths.length > 0) {
-      await adminClient.storage.from('return-photos').remove(oldPaths);
-      const ids = (oldReturns ?? []).map((r) => r.id);
-      await adminClient.from('returns').update({ photo_path: null }).in('id', ids);
+      if (error) {
+        return json({ error: `Failed to query returns: ${error.message}`, deleted: 0 }, 500);
+      }
+      const rows = (data ?? []) as Array<{ id: string; photo_path: string | null }>;
+      for (const r of rows) {
+        if (r.photo_path) oldReturns.push({ id: r.id, photo_path: r.photo_path });
+      }
+      if (rows.length < PAGE_SIZE) break;
     }
 
-    // 2. Delete unused uploads in post-images older than 1 day
+    // 2. Paginate ALL linked post_images paths (handles > 1,000 rows safely)
+    const linkedSet = new Set<string>();
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+      const { data, error } = await adminClient
+        .from('post_images')
+        .select('path')
+        .order('id', { ascending: true })
+        .range(offset, offset + PAGE_SIZE - 1);
+
+      if (error) {
+        return json({ error: `Failed to query post_images: ${error.message}`, deleted: 0 }, 500);
+      }
+      const rows = (data ?? []) as Array<{ path: string }>;
+      for (const r of rows) {
+        if (r.path) linkedSet.add(r.path);
+      }
+      if (rows.length < PAGE_SIZE) break;
+    }
+
+    // 3. Paginate ALL folders & files in post-images storage bucket
     const cutoff1d = Date.now() - 24 * 60 * 60 * 1000;
-    const { data: linkedImgs } = await adminClient.from('post_images').select('path');
-    const linkedSet = new Set((linkedImgs ?? []).map((i) => i.path));
-
-    const { data: folders } = await adminClient.storage.from('post-images').list('', { limit: 1000 });
-    const orphanPaths: string[] = [];
-
-    for (const folder of folders ?? []) {
-      if (!folder.name) continue;
-      const { data: files } = await adminClient.storage
+    const folderNames: string[] = [];
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+      const { data, error } = await adminClient.storage
         .from('post-images')
-        .list(folder.name, { limit: 1000 });
-      for (const file of files ?? []) {
-        const fullPath = `${folder.name}/${file.name}`;
-        const createdMs = file.created_at ? new Date(file.created_at).getTime() : Date.now();
-        if (!linkedSet.has(fullPath) && createdMs < cutoff1d) {
-          orphanPaths.push(fullPath);
+        .list('', { limit: PAGE_SIZE, offset, sortBy: { column: 'name', order: 'asc' } });
+
+      if (error) {
+        return json({ error: `Failed to list post-images folders: ${error.message}`, deleted: 0 }, 500);
+      }
+      const items = data ?? [];
+      for (const item of items) {
+        if (item.name && !item.metadata) {
+          folderNames.push(item.name);
         }
+      }
+      if (items.length < PAGE_SIZE) break;
+    }
+
+    const orphanPaths: string[] = [];
+    for (const folder of folderNames) {
+      for (let offset = 0; ; offset += PAGE_SIZE) {
+        const { data, error } = await adminClient.storage
+          .from('post-images')
+          .list(folder, { limit: PAGE_SIZE, offset, sortBy: { column: 'name', order: 'asc' } });
+
+        if (error) {
+          return json(
+            { error: `Failed to list post-images/${folder}: ${error.message}`, deleted: 0 },
+            500
+          );
+        }
+        const files = data ?? [];
+        for (const file of files) {
+          if (!file.name) continue;
+          const fullPath = `${folder}/${file.name}`;
+          const createdMs = file.created_at ? new Date(file.created_at).getTime() : Date.now();
+          if (!linkedSet.has(fullPath) && createdMs < cutoff1d) {
+            orphanPaths.push(fullPath);
+          }
+        }
+        if (files.length < PAGE_SIZE) break;
       }
     }
 
-    if (orphanPaths.length > 0) {
-      await adminClient.storage.from('post-images').remove(orphanPaths);
+    // ===== PHASE B: Delete files only after all reads succeeded; clear photo_path ONLY after file removal =====
+
+    let deletedReturnPhotos = 0;
+    for (let i = 0; i < oldReturns.length; i += REMOVE_BATCH) {
+      const batch = oldReturns.slice(i, i + REMOVE_BATCH);
+      const paths = batch.map((r) => r.photo_path);
+
+      const { data: removed, error: removeErr } = await adminClient.storage
+        .from('return-photos')
+        .remove(paths);
+
+      if (removeErr) {
+        return json(
+          {
+            error: `Failed to remove return photos batch: ${removeErr.message}`,
+            deletedReturnPhotos,
+            deletedOrphanPostImages: 0,
+          },
+          500
+        );
+      }
+
+      const removedNames = new Set((removed ?? []).map((f) => f.name));
+      const confirmedIds = batch
+        .filter((r) => removedNames.size === 0 || removedNames.has(r.photo_path))
+        .map((r) => r.id);
+
+      if (confirmedIds.length > 0) {
+        const { error: updateErr } = await adminClient
+          .from('returns')
+          .update({ photo_path: null })
+          .in('id', confirmedIds);
+
+        if (updateErr) {
+          return json(
+            {
+              error: `Files removed but failed to clear photo_path: ${updateErr.message}`,
+              deletedReturnPhotos,
+              deletedOrphanPostImages: 0,
+            },
+            500
+          );
+        }
+        deletedReturnPhotos += confirmedIds.length;
+      }
     }
 
-    return new Response(
-      JSON.stringify({
-        ok: true,
-        deletedReturnPhotos: oldPaths.length,
-        deletedOrphanPostImages: orphanPaths.length,
-      }),
-      { status: 200, headers: { 'Content-Type': 'application/json' } }
-    );
+    let deletedOrphanPostImages = 0;
+    for (let i = 0; i < orphanPaths.length; i += REMOVE_BATCH) {
+      const batch = orphanPaths.slice(i, i + REMOVE_BATCH);
+      const { error: removeErr } = await adminClient.storage
+        .from('post-images')
+        .remove(batch);
+
+      if (removeErr) {
+        return json(
+          {
+            error: `Failed to remove orphan post-images batch: ${removeErr.message}`,
+            deletedReturnPhotos,
+            deletedOrphanPostImages,
+          },
+          500
+        );
+      }
+      deletedOrphanPostImages += batch.length;
+    }
+
+    return json({
+      ok: true,
+      linkedPostImagesScanned: linkedSet.size,
+      deletedReturnPhotos,
+      deletedOrphanPostImages,
+    });
   } catch (err) {
-    return new Response(
-      JSON.stringify({ error: err instanceof Error ? err.message : 'Cleanup error' }),
-      { status: 500, headers: { 'Content-Type': 'application/json' } }
+    return json(
+      { error: err instanceof Error ? err.message : 'Cleanup error' },
+      500
     );
   }
 });
