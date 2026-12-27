@@ -11,15 +11,17 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { AppShell } from '../../components/AppShell';
+import { PaginationControls } from '../../components/PaginationControls';
 import { useToast } from '../../components/ToastContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { fetchDesks } from '../../lib/db';
 import {
   confirmItemTransfer,
-  fetchMatches,
   fetchStaffFoundItems,
+  fetchSuggestedMatchesCount,
   hidePostItem,
   requestItemTransfer,
+  STAFF_ADMIN_PAGE_SIZE,
   type StaffFoundRow,
 } from '../../lib/staffAdminDb';
 import { formatDisplayDate } from '../../lib/utils';
@@ -30,6 +32,8 @@ export function StaffHomePage() {
   const { showToast } = useToast();
 
   const [items, setItems] = useState<StaffFoundRow[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
   const [desks, setDesks] = useState<Desk[]>([]);
   const [pendingMatchesCount, setPendingMatchesCount] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -47,20 +51,21 @@ export function StaffHomePage() {
     setLoading(true);
     setError('');
     try {
-      const [foundRows, deskRows, matchRows] = await Promise.all([
-        fetchStaffFoundItems(),
+      const [foundRes, deskRows, suggestedCount] = await Promise.all([
+        fetchStaffFoundItems(page),
         fetchDesks(),
-        fetchMatches(),
+        fetchSuggestedMatchesCount(),
       ]);
-      setItems(foundRows);
+      setItems(foundRes.rows);
+      setTotal(foundRes.total);
       setDesks(deskRows);
-      setPendingMatchesCount(matchRows.filter((m) => m.state === 'suggested').length);
+      setPendingMatchesCount(suggestedCount);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load staff desk data.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [page]);
 
   useEffect(() => {
     load();
@@ -295,6 +300,13 @@ export function StaffHomePage() {
             );
           })
         )}
+
+        <PaginationControls
+          page={page}
+          total={total}
+          pageSize={STAFF_ADMIN_PAGE_SIZE}
+          onPageChange={setPage}
+        />
       </section>
 
       {/* Transfer modal */}

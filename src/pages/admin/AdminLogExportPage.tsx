@@ -1,23 +1,35 @@
 import { useEffect, useState } from 'react';
 import { AlertCircle, Download, Loader2 } from 'lucide-react';
 import { AdminLayout } from './AdminLayout';
+import { PaginationControls } from '../../components/PaginationControls';
 import { useToast } from '../../components/ToastContext';
-import { exportCsvViaEdge, fetchAuditLog, type AuditLogRow } from '../../lib/staffAdminDb';
+import {
+  exportCsvViaEdge,
+  fetchAuditLog,
+  STAFF_ADMIN_PAGE_SIZE,
+  type AuditLogRow,
+} from '../../lib/staffAdminDb';
 import { timeAgo } from '../../lib/utils';
 
 export function AdminLogExportPage() {
   const { showToast } = useToast();
   const [logs, setLogs] = useState<AuditLogRow[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [exporting, setExporting] = useState<string | null>(null);
 
   useEffect(() => {
-    fetchAuditLog()
-      .then(setLogs)
+    setLoading(true);
+    fetchAuditLog(page)
+      .then((res) => {
+        setLogs(res.rows);
+        setTotal(res.total);
+      })
       .catch((e) => setError(e instanceof Error ? e.message : 'Could not load audit log.'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [page]);
 
   const handleExport = async (kind: 'lost' | 'found' | 'returns' | 'audit') => {
     setExporting(kind);
@@ -29,7 +41,7 @@ export function AdminLogExportPage() {
       a.href = url;
       a.download = `lost-found-${kind}-${new Date().toISOString().slice(0, 10)}.csv`;
       a.click();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       showToast(`Exported ${kind} CSV.`, 'success');
     } catch (err) {
       showToast(
@@ -85,6 +97,12 @@ export function AdminLogExportPage() {
               <span className="text-[11px] text-slate-500">{timeAgo(l.at)}</span>
             </div>
           ))}
+          <PaginationControls
+            page={page}
+            total={total}
+            pageSize={STAFF_ADMIN_PAGE_SIZE}
+            onPageChange={setPage}
+          />
         </div>
       )}
     </AdminLayout>

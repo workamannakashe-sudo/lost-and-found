@@ -96,36 +96,46 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    const [{ data: prof, error: profError }, { data: aalData }, { data: factorsData }] =
-      await Promise.all([
-        supabase
-          .from('profiles')
-          .select('*')
-          .eq('id', activeSession.user.id)
-          .maybeSingle(),
-        supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
-        supabase.auth.mfa.listFactors(),
-      ]);
+    try {
+      const [{ data: prof, error: profError }, { data: aalData }, { data: factorsData }] =
+        await Promise.all([
+          supabase
+            .from('profiles')
+            .select('*')
+            .eq('id', activeSession.user.id)
+            .maybeSingle(),
+          supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
+          supabase.auth.mfa.listFactors(),
+        ]);
 
-    if (profError) {
-      setAuthError(profError.message);
+      if (profError) {
+        setAuthError(profError.message);
+        setProfile(null);
+        return;
+      }
+
+      const typedProfile = (prof as Profile | null) ?? null;
+      if (typedProfile && !typedProfile.active) {
+        try {
+          await supabase.auth.signOut();
+        } catch {
+          // Ignore network error when forcing local sign-out for disabled user.
+        }
+        clearSignedPostImageCache();
+        setSession(null);
+        setProfile(null);
+        setAuthError('Your account has been disabled. Contact an administrator.');
+        return;
+      }
+
+      setProfile(typedProfile);
+      setAal(aalData?.currentLevel === 'aal2' ? 'aal2' : 'aal1');
+      const verifiedTotp = (factorsData?.totp ?? []).some((f) => f.status === 'verified');
+      setHasTotpFactor(verifiedTotp);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Could not verify your session.');
       setProfile(null);
-      return;
     }
-
-    const typedProfile = (prof as Profile | null) ?? null;
-    if (typedProfile && !typedProfile.active) {
-      await supabase.auth.signOut();
-      setSession(null);
-      setProfile(null);
-      setAuthError('Your account has been disabled. Contact an administrator.');
-      return;
-    }
-
-    setProfile(typedProfile);
-    setAal(aalData?.currentLevel === 'aal2' ? 'aal2' : 'aal1');
-    const verifiedTotp = (factorsData?.totp ?? []).some((f) => f.status === 'verified');
-    setHasTotpFactor(verifiedTotp);
   }, []);
 
   const refreshAuth = useCallback(async () => {
@@ -136,15 +146,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let mounted = true;
+    let deferredTimer: number | null = null;
 
-    supabase.auth.getSession().then(async ({ data }) => {
-      if (!mounted) return;
-      setSession(data.session ?? null);
-      await loadUserDetails(data.session ?? null);
-      if (mounted) setLoading(false);
-    });
+    supabase.auth
+      .getSession()
+      .then(async ({ data }) => {
+        if (!mounted) return;
+        setSession(data.session ?? null);
+        await loadUserDetails(data.session ?? null);
+      })
+      .catch((err) => {
+        if (mounted) {
+          setAuthError(err instanceof Error ? err.message : 'Could not restore session.');
+        }
+      })
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
 
-    const { data: listener } = supabase.auth.onAuthStateChange(async (event, newSession) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, newSession) => {
       if (!mounted) return;
       setSession(newSession ?? null);
       if (event === 'SIGNED_OUT') {
@@ -155,12 +175,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setLoading(false);
         return;
       }
-      await loadUserDetails(newSession ?? null);
-      if (mounted) setLoading(false);
+
+      // Defer DB/MFA calls outside the auth callback to avoid supabase-js v2 lock stalls.
+      if (deferredTimer !== null) window.clearTimeout(deferredTimer);
+      deferredTimer = window.setTimeout(() => {
+        deferredTimer = null;
+        if (!mounted) return;
+        void loadUserDetails(newSession ?? null).finally(() => {
+          if (mounted) setLoading(false);
+        });
+      }, 0);
     });
 
     return () => {
       mounted = false;
+      if (deferredTimer !== null) window.clearTimeout(deferredTimer);
       listener.subscription.unsubscribe();
     };
   }, [loadUserDetails]);

@@ -48,7 +48,7 @@ Deno.serve(async (req) => {
     const adminClient = createClient(supabaseUrl, serviceKey);
     const { data: notice, error: nErr } = await adminClient
       .from('notifications')
-      .select('id, user_id, message, email_status, email_attempts, profiles(email, name)')
+      .select('id, email_status, email_attempts')
       .eq('id', notificationId)
       .single();
 
@@ -58,6 +58,13 @@ Deno.serve(async (req) => {
 
     if (notice.email_status === 'sent') {
       return json({ email_status: 'sent', error: 'Notice already sent' }, 409, corsHeaders);
+    }
+    if (notice.email_status === 'sending') {
+      return json(
+        { email_status: 'sending', error: 'Notice is currently being sent' },
+        409,
+        corsHeaders
+      );
     }
 
     const currentAttempts = Number(notice.email_attempts ?? 0);
@@ -70,38 +77,71 @@ Deno.serve(async (req) => {
     }
 
     const nextAttempts = currentAttempts + 1;
-    const recipient = Array.isArray(notice.profiles) ? notice.profiles[0] : notice.profiles;
+
+    // Atomically claim this notification so concurrent requests cannot send duplicates.
+    const { data: claimed, error: claimErr } = await adminClient
+      .from('notifications')
+      .update({ email_status: 'sending', email_attempts: nextAttempts })
+      .eq('id', notificationId)
+      .in('email_status', ['pending', 'failed'])
+      .lt('email_attempts', MAX_EMAIL_ATTEMPTS)
+      .select('id, message, email_attempts, profiles(email, name)')
+      .maybeSingle();
+
+    if (claimErr) {
+      return json({ error: claimErr.message }, 500, corsHeaders);
+    }
+    if (!claimed) {
+      return json(
+        { email_status: 'sending', error: 'Notice already claimed or sent' },
+        409,
+        corsHeaders
+      );
+    }
+
+    const recipient = Array.isArray(claimed.profiles)
+      ? claimed.profiles[0]
+      : claimed.profiles;
 
     if (!brevoKey || !senderEmail || !recipient?.email) {
       await adminClient
         .from('notifications')
-        .update({ email_status: 'failed', email_attempts: nextAttempts })
+        .update({ email_status: 'failed' })
         .eq('id', notificationId);
-      return json({
-        email_status: 'failed',
-        attempts: nextAttempts,
-        error: 'Brevo secrets or recipient missing',
-      }, 200, corsHeaders);
+      return json(
+        {
+          email_status: 'failed',
+          attempts: nextAttempts,
+          error: 'Brevo secrets or recipient missing',
+        },
+        200,
+        corsHeaders
+      );
     }
 
-    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
-      method: 'POST',
-      headers: {
-        'api-key': brevoKey,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        sender: { email: senderEmail, name: 'Campus Lost & Found' },
-        to: [{ email: recipient.email, name: recipient.name ?? recipient.email }],
-        subject: 'Possible match found for your lost item',
-        textContent: notice.message,
-      }),
-    });
+    let newStatus: 'sent' | 'failed' = 'failed';
+    try {
+      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': brevoKey,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          sender: { email: senderEmail, name: 'Campus Lost & Found' },
+          to: [{ email: recipient.email, name: recipient.name ?? recipient.email }],
+          subject: 'Possible match found for your lost item',
+          textContent: claimed.message,
+        }),
+      });
+      newStatus = res.ok ? 'sent' : 'failed';
+    } catch {
+      newStatus = 'failed';
+    }
 
-    const newStatus = res.ok ? 'sent' : 'failed';
     await adminClient
       .from('notifications')
-      .update({ email_status: newStatus, email_attempts: nextAttempts })
+      .update({ email_status: newStatus })
       .eq('id', notificationId);
 
     return json({ email_status: newStatus, attempts: nextAttempts }, 200, corsHeaders);

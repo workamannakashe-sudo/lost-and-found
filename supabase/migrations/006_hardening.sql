@@ -556,3 +556,14 @@ grant execute on function
   public.complete_return(jsonb),
   public.add_post_image(text, uuid, text)
 to authenticated;
+
+-- =====================================================================
+-- PHASE 3: Atomic email claim state on notifications.email_status
+-- =====================================================================
+do $$
+begin
+  alter table public.notifications drop constraint if exists notifications_email_status_check;
+  alter table public.notifications
+    add constraint notifications_email_status_check
+    check (email_status in ('pending', 'sending', 'sent', 'failed'));
+end $$;
