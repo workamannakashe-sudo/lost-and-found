@@ -80,14 +80,34 @@ begin
   perform log_it('found_deleted', p_id::text, trim(p_reason));
 end $$;
 
+create or replace function public.set_match_state(p_match uuid, p_state text)
+returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform need(2);
+  if p_state not in ('suggested','confirmed','rejected') then
+    raise exception 'invalid match state';
+  end if;
+  update matches
+  set state = p_state,
+      decided_by = case when p_state = 'suggested' then null else auth.uid() end
+  where id = p_match;
+  if not found then
+    raise exception 'match not found';
+  end if;
+  perform log_it('match_' || p_state, p_match::text);
+end $$;
+
 revoke execute on function
   public.update_lost_post(uuid, jsonb),
   public.delete_lost_post(uuid, text),
-  public.delete_found_item(uuid, text)
+  public.delete_found_item(uuid, text),
+  public.set_match_state(uuid, text)
 from public, anon, authenticated;
 
 grant execute on function
   public.update_lost_post(uuid, jsonb),
   public.delete_lost_post(uuid, text),
-  public.delete_found_item(uuid, text)
+  public.delete_found_item(uuid, text),
+  public.set_match_state(uuid, text)
 to authenticated;

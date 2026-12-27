@@ -5,17 +5,19 @@ import {
   Check,
   Loader2,
   RefreshCw,
+  RotateCcw,
   Sparkles,
   X,
 } from 'lucide-react';
 import { AppShell } from '../../components/AppShell';
+import { PostThumbnail } from '../../components/PostThumbnail';
 import { useToast } from '../../components/ToastContext';
 import { useAuth } from '../../contexts/AuthContext';
 import {
-  decideMatch,
   fetchMatches,
   notifyMatchOwner,
   sendNoticeEmail,
+  setMatchState,
   type MatchRow,
 } from '../../lib/staffAdminDb';
 import { cn, formatDisplayDate } from '../../lib/utils';
@@ -47,15 +49,18 @@ export function StaffMatchesPage() {
     load();
   }, [load]);
 
-  const handleDecide = async (matchId: string, confirm: boolean) => {
+  const handleSetState = async (
+    matchId: string,
+    state: 'suggested' | 'confirmed' | 'rejected'
+  ) => {
     if (!isOnline) {
       showToast('You are offline.', 'error');
       return;
     }
     setBusyId(matchId);
     try {
-      await decideMatch(matchId, confirm);
-      showToast(confirm ? 'Match confirmed.' : 'Match rejected.', 'success');
+      await setMatchState(matchId, state);
+      showToast(`Match marked as ${state}.`, 'success');
       await load();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not update match.', 'error');
@@ -75,7 +80,7 @@ export function StaffMatchesPage() {
       if (res.email_status === 'sent') {
         showToast('Owner notified and email sent.', 'success');
       } else {
-        showToast('In-app notice created, but email failed. You can retry.', 'error');
+        showToast('In-app notice created for owner (email skipped/failed).', 'success');
       }
       await load();
     } catch (err) {
@@ -107,11 +112,11 @@ export function StaffMatchesPage() {
         <div>
           <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">Match suggestions</h1>
           <p className="text-xs text-slate-600 sm:text-sm">
-            Compare lost and found items side by side. Staff always decide.
+            Compare lost and found items side by side. Decisions can be changed anytime.
           </p>
         </div>
 
-        <div className="flex items-center gap-1 rounded-[16px] bg-[#edf3f9] p-1">
+        <div className="flex flex-wrap items-center gap-1 rounded-[16px] bg-[#edf3f9] p-1">
           {(['suggested', 'confirmed', 'rejected'] as const).map((tab) => (
             <button
               key={tab}
@@ -137,7 +142,11 @@ export function StaffMatchesPage() {
         <div className="clay-card flex flex-col items-center gap-3 p-8 text-center">
           <AlertCircle className="h-8 w-8 text-red-600" />
           <p className="text-sm text-slate-700">{error}</p>
-          <button type="button" onClick={load} className="clay-btn-lost min-h-[44px] px-5 text-sm font-semibold">
+          <button
+            type="button"
+            onClick={load}
+            className="clay-btn-lost min-h-[44px] px-5 text-sm font-semibold"
+          >
             Retry
           </button>
         </div>
@@ -150,6 +159,7 @@ export function StaffMatchesPage() {
         <div className="space-y-4">
           {visible.map((m) => {
             const latestNotice = m.notifications?.[0];
+            const busy = busyId === m.id;
             return (
               <div key={m.id} className="clay-card p-4 sm:p-5">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -162,75 +172,108 @@ export function StaffMatchesPage() {
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                  <div className="clay-soft border-l-4 border-l-[#5a87b4] p-3.5">
-                    <p className="text-[11px] font-bold text-[#48719c] uppercase">Lost post</p>
-                    <p className="mt-1 text-sm font-semibold text-slate-900">
-                      {m.lost_posts?.item_name}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-600">
-                      Place: {m.lost_posts?.place} · Date:{' '}
-                      {formatDisplayDate(m.lost_posts?.lost_date ?? '')}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-600">
-                      Brand/Colour: {[m.lost_posts?.brand, m.lost_posts?.colour].filter(Boolean).join(' · ') || '—'}
-                    </p>
-                    {m.lost_posts?.lost_secrets?.hidden_detail && (
-                      <p className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-950">
-                        <strong>Private detail:</strong> {m.lost_posts.lost_secrets.hidden_detail}
+                  <div className="clay-soft flex gap-3 border-l-4 border-l-[#5a87b4] p-3.5">
+                    <PostThumbnail
+                      path={m.lost_posts?.post_images?.[0]?.path}
+                      alt={m.lost_posts?.item_name ?? 'Lost item'}
+                      kind="lost"
+                      category={m.lost_posts?.categories?.name ?? 'Other'}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[11px] font-bold text-[#48719c] uppercase">Lost post</p>
+                      <p className="mt-1 text-sm font-semibold text-slate-900">
+                        {m.lost_posts?.item_name}
                       </p>
-                    )}
+                      <p className="mt-1 text-xs text-slate-600">
+                        Place: {m.lost_posts?.place} · Date:{' '}
+                        {formatDisplayDate(m.lost_posts?.lost_date ?? '')}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-600">
+                        Brand/Colour:{' '}
+                        {[m.lost_posts?.brand, m.lost_posts?.colour].filter(Boolean).join(' · ') ||
+                          '—'}
+                      </p>
+                      {m.lost_posts?.lost_secrets?.hidden_detail && (
+                        <p className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-950">
+                          <strong>Private detail:</strong> {m.lost_posts.lost_secrets.hidden_detail}
+                        </p>
+                      )}
+                    </div>
                   </div>
 
-                  <div className="clay-soft border-l-4 border-l-[#f58152] p-3.5">
-                    <p className="text-[11px] font-bold text-[#e06a3b] uppercase">Found item</p>
-                    <p className="mt-1 text-sm font-semibold text-slate-900">
-                      {m.found_items?.item_name}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-600">
-                      Place: {m.found_items?.place} · Date:{' '}
-                      {formatDisplayDate(m.found_items?.found_date ?? '')}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-600">
-                      Desk: {m.found_items?.desks?.name ?? '—'} · Shelf:{' '}
-                      {m.found_items?.found_private?.shelf || '—'}
-                    </p>
-                    {m.found_items?.found_private?.hidden_detail && (
-                      <p className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-950">
-                        <strong>Private detail:</strong> {m.found_items.found_private.hidden_detail}
+                  <div className="clay-soft flex gap-3 border-l-4 border-l-[#f58152] p-3.5">
+                    <PostThumbnail
+                      path={m.found_items?.post_images?.[0]?.path}
+                      showPhoto={m.found_items?.categories?.show_photo ?? true}
+                      alt={m.found_items?.item_name ?? 'Found item'}
+                      kind="found"
+                      category={m.found_items?.categories?.name ?? 'Other'}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[11px] font-bold text-[#e06a3b] uppercase">Found item</p>
+                      <p className="mt-1 text-sm font-semibold text-slate-900">
+                        {m.found_items?.item_name}
                       </p>
-                    )}
+                      <p className="mt-1 text-xs text-slate-600">
+                        Place: {m.found_items?.place} · Date:{' '}
+                        {formatDisplayDate(m.found_items?.found_date ?? '')}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-600">
+                        Desk: {m.found_items?.desks?.name ?? '—'} · Shelf:{' '}
+                        {m.found_items?.found_private?.shelf || '—'}
+                      </p>
+                      {m.found_items?.found_private?.hidden_detail && (
+                        <p className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-950">
+                          <strong>Private detail:</strong>{' '}
+                          {m.found_items.found_private.hidden_detail}
+                        </p>
+                      )}
+                    </div>
                   </div>
                 </div>
 
                 <div className="mt-4 flex flex-wrap items-center gap-2">
-                  {m.state === 'suggested' && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => handleDecide(m.id, true)}
-                        disabled={busyId === m.id}
-                        className="clay-btn-lost inline-flex min-h-[42px] items-center gap-1.5 px-4 text-xs font-semibold"
-                      >
-                        <Check className="h-3.5 w-3.5" />
-                        <span>Confirm</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDecide(m.id, false)}
-                        disabled={busyId === m.id}
-                        className="clay-btn inline-flex min-h-[42px] items-center gap-1.5 px-4 text-xs font-semibold text-red-700"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                        <span>Reject</span>
-                      </button>
-                    </>
+                  {m.state !== 'confirmed' && (
+                    <button
+                      type="button"
+                      onClick={() => handleSetState(m.id, 'confirmed')}
+                      disabled={busy}
+                      className="clay-btn-lost inline-flex min-h-[42px] items-center gap-1.5 px-4 text-xs font-semibold"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      <span>Confirm</span>
+                    </button>
+                  )}
+
+                  {m.state !== 'rejected' && (
+                    <button
+                      type="button"
+                      onClick={() => handleSetState(m.id, 'rejected')}
+                      disabled={busy}
+                      className="clay-btn inline-flex min-h-[42px] items-center gap-1.5 px-4 text-xs font-semibold text-red-700"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                      <span>Reject</span>
+                    </button>
+                  )}
+
+                  {m.state !== 'suggested' && (
+                    <button
+                      type="button"
+                      onClick={() => handleSetState(m.id, 'suggested')}
+                      disabled={busy}
+                      className="clay-btn inline-flex min-h-[42px] items-center gap-1.5 px-4 text-xs font-semibold text-slate-700"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>Reset to Suggested</span>
+                    </button>
                   )}
 
                   {m.state === 'confirmed' && !latestNotice && (
                     <button
                       type="button"
                       onClick={() => handleNotify(m.id)}
-                      disabled={busyId === m.id}
+                      disabled={busy}
                       className="clay-btn-found inline-flex min-h-[42px] items-center gap-1.5 px-4 text-xs font-semibold"
                     >
                       <Bell className="h-3.5 w-3.5" />
@@ -241,7 +284,7 @@ export function StaffMatchesPage() {
                   {latestNotice && (
                     <div className="flex items-center gap-2 text-xs">
                       <span className="rounded-full bg-slate-100 px-3 py-1 font-semibold text-slate-700">
-                        Email: {latestNotice.email_status}
+                        Notified · Email: {latestNotice.email_status}
                       </span>
                       {latestNotice.email_status === 'failed' && (
                         <button

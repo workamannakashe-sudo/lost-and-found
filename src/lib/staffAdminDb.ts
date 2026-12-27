@@ -96,8 +96,9 @@ export interface AdminLostRow {
   lost_date: string;
   status: string;
   created_at: string;
-  categories?: { name: string } | null;
+  categories?: { id?: number; name: string; show_photo?: boolean } | null;
   lost_secrets?: { hidden_detail: string } | Array<{ hidden_detail: string }> | null;
+  post_images?: Array<{ path: string }>;
 }
 
 export interface PersonRow {
@@ -209,6 +210,23 @@ export async function decideMatch(matchId: string, confirm: boolean): Promise<vo
     p_confirm: confirm,
   });
   if (error) throw new Error(error.message);
+}
+
+export async function setMatchState(
+  matchId: string,
+  state: 'suggested' | 'confirmed' | 'rejected'
+): Promise<void> {
+  const { error } = await supabase.rpc('set_match_state', {
+    p_match: matchId,
+    p_state: state,
+  });
+  if (error) {
+    if (error.message.includes('set_match_state') && state !== 'suggested') {
+      await decideMatch(matchId, state === 'confirmed');
+      return;
+    }
+    throw new Error(error.message);
+  }
 }
 
 export async function sendNoticeEmail(
@@ -371,7 +389,7 @@ export async function fetchAdminLostPosts(): Promise<AdminLostRow[]> {
   const { data, error } = await supabase
     .from('lost_posts')
     .select(
-      'id, item_name, category_id, brand, colour, description, poster_name, place, lost_date, status, created_at, categories(name), lost_secrets(hidden_detail)'
+      'id, item_name, category_id, brand, colour, description, poster_name, place, lost_date, status, created_at, categories(id, name, show_photo), lost_secrets(hidden_detail), post_images(path)'
     )
     .order('created_at', { ascending: false })
     .limit(100);
@@ -428,7 +446,7 @@ export async function fetchAdminFoundItems(): Promise<StaffFoundRow[]> {
   const { data, error } = await supabase
     .from('found_items')
     .select(
-      'id, item_name, category_id, brand, colour, description, place, found_date, desk_id, status, created_at, categories(id, name, show_photo), desks(id, name, location), found_private(hidden_detail, shelf, receipt_no, transfer_to, transfer_by)'
+      'id, item_name, category_id, brand, colour, description, place, found_date, desk_id, status, created_at, categories(id, name, show_photo), desks(id, name, location), found_private(hidden_detail, shelf, receipt_no, transfer_to, transfer_by), post_images(path)'
     )
     .order('created_at', { ascending: false })
     .limit(100);

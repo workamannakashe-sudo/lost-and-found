@@ -28,6 +28,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { profile, effectiveRank, isOnline, signOut } = useAuth();
   const navigate = useNavigate();
   const [unreadCount, setUnreadCount] = useState(0);
+  const [suggestedMatchesCount, setSuggestedMatchesCount] = useState(0);
 
   useEffect(() => {
     if (!profile?.id) return;
@@ -40,10 +41,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       .then(({ count }) => {
         if (active && typeof count === 'number') setUnreadCount(count);
       });
+
+    if (effectiveRank >= 2) {
+      supabase
+        .from('matches')
+        .select('id', { count: 'exact', head: true })
+        .eq('state', 'suggested')
+        .then(({ count }) => {
+          if (active && typeof count === 'number') setSuggestedMatchesCount(count);
+        });
+    }
     return () => {
       active = false;
     };
-  }, [profile?.id]);
+  }, [profile?.id, effectiveRank]);
 
   const studentNav: NavItem[] = [
     { to: '/', label: 'Home', icon: Home },
@@ -56,7 +67,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     effectiveRank >= 2
       ? [
           { to: '/staff/intake', label: 'Add found', icon: PackagePlus },
-          { to: '/staff/matches', label: 'Matches', icon: Sparkles },
+          { to: '/staff/matches', label: 'Matches', icon: Sparkles, badge: suggestedMatchesCount },
           { to: '/staff', label: 'Return', icon: ClipboardCheck },
         ]
       : [];
@@ -101,7 +112,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {/* Desktop navigation */}
           <nav
             aria-label="Primary navigation"
-            className="hidden items-center gap-1 lg:flex"
+            className="no-scrollbar hidden min-w-0 flex-1 items-center justify-center gap-1 overflow-x-auto lg:flex"
           >
             {allNav.map((item) => {
               const Icon = item.icon;
@@ -112,7 +123,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   end={item.to === '/' || item.to === '/staff'}
                   className={({ isActive }) =>
                     cn(
-                      'relative flex min-h-[40px] items-center gap-1.5 rounded-[14px] px-3 text-xs font-semibold transition-colors',
+                      'relative flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[14px] px-2.5 text-xs font-semibold transition-colors xl:px-3',
                       isActive
                         ? 'bg-[#5a87b4] text-white shadow-sm'
                         : 'text-slate-700 hover:bg-[#edf3f9] hover:text-slate-900'
@@ -131,15 +142,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             })}
           </nav>
 
-          <div className="flex items-center gap-2">
-            <span className="hidden rounded-full bg-[#edf3f9] px-2.5 py-1 text-[11px] font-semibold text-[#48719c] sm:inline-block">
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="hidden whitespace-nowrap rounded-full bg-[#edf3f9] px-2.5 py-1 text-[11px] font-semibold text-[#48719c] xl:inline-block">
               {profile?.name ? `${profile.name} · ` : ''}
               {roleLabel}
             </span>
             <button
               type="button"
               onClick={handleLogout}
-              className="clay-btn flex min-h-[40px] items-center gap-1.5 px-3 text-xs font-semibold text-slate-800"
+              className="clay-btn flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-xs font-semibold text-slate-800"
             >
               <LogOut className="h-3.5 w-3.5" />
               <span>Sign out</span>
@@ -162,7 +173,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   end={item.to === '/staff'}
                   className={({ isActive }) =>
                     cn(
-                      'flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-[14px] px-3 text-xs font-semibold transition-colors',
+                      'flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[14px] px-3 text-xs font-semibold transition-colors',
                       isActive
                         ? 'bg-[#f58152] text-white shadow-sm'
                         : 'glass-surface text-slate-800'
@@ -171,6 +182,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 >
                   <Icon className="h-3.5 w-3.5" />
                   <span>{item.label}</span>
+                  {item.badge ? (
+                    <span className="rounded-full bg-white/90 px-1.5 py-0.5 text-[10px] font-bold text-[#e06a3b]">
+                      {item.badge}
+                    </span>
+                  ) : null}
                 </NavLink>
               );
             })}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, Edit3, Loader2, RotateCcw, Trash2 } from 'lucide-react';
+import { AlertCircle, Check, Edit3, Loader2, RotateCcw, Trash2, X } from 'lucide-react';
 import { AdminLayout } from './AdminLayout';
+import { PostThumbnail } from '../../components/PostThumbnail';
 import { useToast } from '../../components/ToastContext';
 import { fetchCategories, updateLostPost } from '../../lib/db';
 import {
@@ -12,6 +13,7 @@ import {
   fetchAdminReturns,
   fetchMatches,
   reopenReturn,
+  setMatchState,
   updateFoundItem,
   type AdminLostRow,
   type MatchRow,
@@ -135,12 +137,21 @@ export function AdminLostPage() {
             const canDelete = r.status !== 'returned';
             return (
               <div key={r.id} className="clay-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="font-semibold text-slate-900">{r.item_name}</p>
-                  <p className="text-xs text-slate-600">
-                    {r.poster_name} · {r.categories?.name ?? 'Other'} · {r.place} ·{' '}
-                    {formatDisplayDate(r.lost_date)}
-                  </p>
+                <div className="flex items-center gap-3 min-w-0">
+                  <PostThumbnail
+                    path={r.post_images?.[0]?.path}
+                    showPhoto={r.categories?.show_photo ?? true}
+                    alt={r.item_name}
+                    kind="lost"
+                    category={r.categories?.name ?? 'Other'}
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-slate-900">{r.item_name}</p>
+                    <p className="text-xs text-slate-600">
+                      {r.poster_name} · {r.categories?.name ?? 'Other'} · {r.place} ·{' '}
+                      {formatDisplayDate(r.lost_date)}
+                    </p>
+                  </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-800 capitalize">
@@ -462,12 +473,21 @@ export function AdminFoundPage() {
             const canDelete = r.status !== 'returned';
             return (
               <div key={r.id} className="clay-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="font-semibold text-slate-900">{r.item_name}</p>
-                  <p className="text-xs text-slate-600">
-                    {r.desks?.name} · Shelf: {r.found_private?.shelf || '—'} · {r.place} ·{' '}
-                    {formatDisplayDate(r.found_date)}
-                  </p>
+                <div className="flex items-center gap-3 min-w-0">
+                  <PostThumbnail
+                    path={r.post_images?.[0]?.path}
+                    showPhoto={r.categories?.show_photo ?? true}
+                    alt={r.item_name}
+                    kind="found"
+                    category={r.categories?.name ?? 'Other'}
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-slate-900">{r.item_name}</p>
+                    <p className="text-xs text-slate-600">
+                      {r.desks?.name} · Shelf: {r.found_private?.shelf || '—'} · {r.place} ·{' '}
+                      {formatDisplayDate(r.found_date)}
+                    </p>
+                  </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-800 capitalize">
@@ -839,19 +859,42 @@ export function AdminReturnedPage() {
 }
 
 export function AdminMatchesPage() {
+  const { showToast } = useToast();
   const [rows, setRows] = useState<MatchRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [busyId, setBusyId] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    setLoading(true);
     fetchMatches()
       .then(setRows)
       .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load'))
       .finally(() => setLoading(false));
   }, []);
 
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const handleState = async (
+    matchId: string,
+    state: 'suggested' | 'confirmed' | 'rejected'
+  ) => {
+    setBusyId(matchId);
+    try {
+      await setMatchState(matchId, state);
+      showToast(`Match marked as ${state}.`, 'success');
+      load();
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : 'Update failed.', 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
-    <AdminLayout title="Matches" subtitle="All suggested, confirmed, and rejected matches.">
+    <AdminLayout title="Matches" subtitle="All suggested, confirmed, and rejected matches (editable anytime).">
       {loading ? (
         <div className="clay-card flex justify-center p-8">
           <Loader2 className="h-5 w-5 animate-spin text-[#5a87b4]" />
@@ -864,16 +907,51 @@ export function AdminMatchesPage() {
       ) : (
         <div className="space-y-2.5">
           {rows.map((m) => (
-            <div key={m.id} className="clay-card flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div key={m.id} className="clay-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <p className="font-semibold text-slate-900">
                   {m.lost_posts?.item_name} ↔ {m.found_items?.item_name}
                 </p>
                 <p className="text-xs text-slate-600">Score: {m.score}</p>
               </div>
-              <span className="w-fit rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-800 capitalize">
-                {m.state}
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-800 capitalize">
+                  {m.state}
+                </span>
+                {m.state !== 'confirmed' && (
+                  <button
+                    type="button"
+                    disabled={busyId === m.id}
+                    onClick={() => handleState(m.id, 'confirmed')}
+                    className="clay-btn inline-flex min-h-[36px] items-center gap-1 px-3 text-xs font-semibold text-[#48719c]"
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    <span>Confirm</span>
+                  </button>
+                )}
+                {m.state !== 'rejected' && (
+                  <button
+                    type="button"
+                    disabled={busyId === m.id}
+                    onClick={() => handleState(m.id, 'rejected')}
+                    className="clay-btn inline-flex min-h-[36px] items-center gap-1 px-3 text-xs font-semibold text-red-700"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    <span>Reject</span>
+                  </button>
+                )}
+                {m.state !== 'suggested' && (
+                  <button
+                    type="button"
+                    disabled={busyId === m.id}
+                    onClick={() => handleState(m.id, 'suggested')}
+                    className="clay-btn inline-flex min-h-[36px] items-center gap-1 px-3 text-xs font-semibold text-slate-700"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>Reset</span>
+                  </button>
+                )}
+              </div>
             </div>
           ))}
         </div>
