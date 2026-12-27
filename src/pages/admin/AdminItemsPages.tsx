@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, Check, Edit3, Loader2, RotateCcw, Trash2, X } from 'lucide-react';
+import { AlertCircle, Check, Edit3, EyeOff, Loader2, RotateCcw, X } from 'lucide-react';
 import { AdminLayout } from './AdminLayout';
 import { PostThumbnail } from '../../components/PostThumbnail';
 import { useToast } from '../../components/ToastContext';
 import { fetchCategories, updateLostPost } from '../../lib/db';
 import {
-  deleteFoundItem,
-  deleteLostPost,
   disposeFoundItem,
   fetchAdminFoundItems,
   fetchAdminLostPosts,
   fetchAdminReturns,
   fetchMatches,
+  hidePostItem,
   reopenReturn,
   setMatchState,
   updateFoundItem,
@@ -39,8 +38,9 @@ export function AdminLostPage() {
   const [editDate, setEditDate] = useState('');
   const [editDesc, setEditDesc] = useState('');
   const [editSecret, setEditSecret] = useState('');
+  const [editSecretTouched, setEditSecretTouched] = useState(false);
 
-  const [deleteTarget, setDeleteTarget] = useState<AdminLostRow | null>(null);
+  const [hideTarget, setHideTarget] = useState<AdminLostRow | null>(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -72,6 +72,7 @@ export function AdminLostPage() {
       ? r.lost_secrets[0]?.hidden_detail ?? ''
       : r.lost_secrets?.hidden_detail ?? '';
     setEditSecret(sec);
+    setEditSecretTouched(false);
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -88,7 +89,7 @@ export function AdminLostPage() {
         description: editDesc,
         place: editPlace,
         lost_date: editDate,
-        hidden_detail: editSecret,
+        ...(editSecretTouched ? { hidden_detail: editSecret } : {}),
       });
       showToast('Lost post updated.', 'success');
       setEditTarget(null);
@@ -100,27 +101,27 @@ export function AdminLostPage() {
     }
   };
 
-  const handleDelete = async () => {
-    if (!deleteTarget || reason.trim().length < 5) {
+  const handleHide = async () => {
+    if (!hideTarget || reason.trim().length < 5) {
       showToast('Reason must be at least 5 characters.', 'error');
       return;
     }
     setBusy(true);
     try {
-      await deleteLostPost(deleteTarget.id, reason);
-      showToast('Lost post deleted.', 'success');
-      setDeleteTarget(null);
+      await hidePostItem('lost', hideTarget.id, reason);
+      showToast('Lost post hidden.', 'success');
+      setHideTarget(null);
       setReason('');
       load();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Delete failed.', 'error');
+      showToast(err instanceof Error ? err.message : 'Hide failed.', 'error');
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <AdminLayout title="Lost Posts" subtitle="Edit or delete student lost reports.">
+    <AdminLayout title="Lost Posts" subtitle="Edit or hide student lost reports with a reason.">
       {loading ? (
         <div className="clay-card flex justify-center p-8">
           <Loader2 className="h-5 w-5 animate-spin text-[#5a87b4]" />
@@ -134,7 +135,7 @@ export function AdminLostPage() {
         <div className="space-y-2.5">
           {rows.map((r) => {
             const canEdit = r.status === 'open' || r.status === 'expired';
-            const canDelete = r.status !== 'returned';
+            const canHide = r.status === 'open' || r.status === 'expired' || r.status === 'closed';
             return (
               <div key={r.id} className="clay-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-3 min-w-0">
@@ -167,17 +168,17 @@ export function AdminLostPage() {
                       <span>Edit</span>
                     </button>
                   )}
-                  {canDelete && (
+                  {canHide && (
                     <button
                       type="button"
                       onClick={() => {
-                        setDeleteTarget(r);
+                        setHideTarget(r);
                         setReason('');
                       }}
                       className="clay-btn inline-flex min-h-[38px] items-center gap-1 px-3 text-xs font-semibold text-red-700"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      <span>Delete</span>
+                      <EyeOff className="h-3.5 w-3.5" />
+                      <span>Hide</span>
                     </button>
                   )}
                 </div>
@@ -274,7 +275,11 @@ export function AdminLostPage() {
                 <textarea
                   rows={2}
                   value={editSecret}
-                  onChange={(e) => setEditSecret(e.target.value)}
+                  onChange={(e) => {
+                    setEditSecret(e.target.value);
+                    setEditSecretTouched(true);
+                  }}
+                  placeholder="Leave unchanged to keep existing hidden detail"
                   className="clay-input mt-1 w-full p-3 text-sm"
                 />
               </div>
@@ -300,24 +305,24 @@ export function AdminLostPage() {
         </div>
       )}
 
-      {deleteTarget && (
+      {hideTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm">
           <div className="glass-modal w-full max-w-md rounded-[28px] p-6">
-            <h3 className="text-lg font-semibold text-slate-900">Delete lost post?</h3>
+            <h3 className="text-lg font-semibold text-slate-900">Hide lost post?</h3>
             <p className="mt-1 text-xs text-slate-600">
-              Permanently deletes <strong>{deleteTarget.item_name}</strong>. Enter a reason (min 5 chars).
+              Hides <strong>{hideTarget.item_name}</strong> and removes suggested matches. Enter a reason (min 5 chars).
             </p>
             <textarea
               rows={3}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Reason for deletion..."
+              placeholder="Reason for hiding..."
               className="clay-input mt-3 w-full p-3 text-sm"
             />
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setDeleteTarget(null)}
+                onClick={() => setHideTarget(null)}
                 disabled={busy}
                 className="clay-btn min-h-[44px] px-4 text-sm font-semibold"
               >
@@ -325,11 +330,11 @@ export function AdminLostPage() {
               </button>
               <button
                 type="button"
-                onClick={handleDelete}
+                onClick={handleHide}
                 disabled={busy}
                 className="min-h-[44px] rounded-[20px] bg-red-600 px-5 text-sm font-semibold text-white disabled:opacity-60"
               >
-                {busy ? 'Deleting...' : 'Delete post'}
+                {busy ? 'Hiding...' : 'Hide post'}
               </button>
             </div>
           </div>
@@ -358,7 +363,7 @@ export function AdminFoundPage() {
   const [editSecret, setEditSecret] = useState('');
 
   const [disposeTarget, setDisposeTarget] = useState<StaffFoundRow | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<StaffFoundRow | null>(null);
+  const [hideTarget, setHideTarget] = useState<StaffFoundRow | null>(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -436,27 +441,27 @@ export function AdminFoundPage() {
     }
   };
 
-  const handleDelete = async () => {
-    if (!deleteTarget || reason.trim().length < 5) {
+  const handleHide = async () => {
+    if (!hideTarget || reason.trim().length < 5) {
       showToast('Reason must be at least 5 characters.', 'error');
       return;
     }
     setBusy(true);
     try {
-      await deleteFoundItem(deleteTarget.id, reason);
-      showToast('Found item deleted.', 'success');
-      setDeleteTarget(null);
+      await hidePostItem('found', hideTarget.id, reason);
+      showToast('Found item hidden.', 'success');
+      setHideTarget(null);
       setReason('');
       load();
     } catch (e) {
-      showToast(e instanceof Error ? e.message : 'Delete failed.', 'error');
+      showToast(e instanceof Error ? e.message : 'Hide failed.', 'error');
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <AdminLayout title="Found Items" subtitle="Edit, dispose expired items, or delete found items.">
+    <AdminLayout title="Found Items" subtitle="Edit, dispose expired items, or hide found items with a reason.">
       {loading ? (
         <div className="clay-card flex justify-center p-8">
           <Loader2 className="h-5 w-5 animate-spin text-[#5a87b4]" />
@@ -470,7 +475,7 @@ export function AdminFoundPage() {
         <div className="space-y-2.5">
           {rows.map((r) => {
             const canEdit = r.status === 'open' || r.status === 'pending' || r.status === 'expired';
-            const canDelete = r.status !== 'returned';
+            const canHide = r.status === 'open' || r.status === 'pending' || r.status === 'expired';
             return (
               <div key={r.id} className="clay-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-3 min-w-0">
@@ -515,17 +520,17 @@ export function AdminFoundPage() {
                       <span>Dispose</span>
                     </button>
                   )}
-                  {canDelete && (
+                  {canHide && (
                     <button
                       type="button"
                       onClick={() => {
-                        setDeleteTarget(r);
+                        setHideTarget(r);
                         setReason('');
                       }}
                       className="clay-btn inline-flex min-h-[38px] items-center gap-1 px-3 text-xs font-semibold text-red-700"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      <span>Delete</span>
+                      <EyeOff className="h-3.5 w-3.5" />
+                      <span>Hide</span>
                     </button>
                   )}
                 </div>
@@ -659,24 +664,24 @@ export function AdminFoundPage() {
         </div>
       )}
 
-      {deleteTarget && (
+      {hideTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm">
           <div className="glass-modal w-full max-w-md rounded-[28px] p-6">
-            <h3 className="text-lg font-semibold text-slate-900">Delete found item?</h3>
+            <h3 className="text-lg font-semibold text-slate-900">Hide found item?</h3>
             <p className="mt-1 text-xs text-slate-600">
-              Permanently deletes <strong>{deleteTarget.item_name}</strong>. Enter a reason (min 5 chars).
+              Hides <strong>{hideTarget.item_name}</strong> and removes suggested matches. Enter a reason (min 5 chars).
             </p>
             <textarea
               rows={3}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Reason for deletion..."
+              placeholder="Reason for hiding..."
               className="clay-input mt-3 w-full p-3 text-sm"
             />
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setDeleteTarget(null)}
+                onClick={() => setHideTarget(null)}
                 disabled={busy}
                 className="clay-btn min-h-[44px] px-4 text-sm font-semibold"
               >
@@ -684,11 +689,11 @@ export function AdminFoundPage() {
               </button>
               <button
                 type="button"
-                onClick={handleDelete}
+                onClick={handleHide}
                 disabled={busy}
                 className="min-h-[44px] rounded-[20px] bg-red-600 px-5 text-sm font-semibold text-white disabled:opacity-60"
               >
-                {busy ? 'Deleting...' : 'Delete item'}
+                {busy ? 'Hiding...' : 'Hide item'}
               </button>
             </div>
           </div>

@@ -426,22 +426,6 @@ export async function updateFoundItem(input: {
   if (error) throw new Error(error.message);
 }
 
-export async function deleteLostPost(id: string, reason: string): Promise<void> {
-  const { error } = await supabase.rpc('delete_lost_post', {
-    p_id: id,
-    p_reason: reason.trim(),
-  });
-  if (error) throw new Error(error.message);
-}
-
-export async function deleteFoundItem(id: string, reason: string): Promise<void> {
-  const { error } = await supabase.rpc('delete_found_item', {
-    p_id: id,
-    p_reason: reason.trim(),
-  });
-  if (error) throw new Error(error.message);
-}
-
 export async function fetchAdminFoundItems(): Promise<StaffFoundRow[]> {
   const { data, error } = await supabase
     .from('found_items')
@@ -508,16 +492,15 @@ export async function uploadStaffCsvRows(
   return Number(data ?? 0);
 }
 
-export async function createStaffWithPassword(input: {
+export async function inviteStaffMember(input: {
   name: string;
   email: string;
-  password: string;
 }): Promise<void> {
   const { data, error } = await supabase.functions.invoke('create-staff', {
     body: {
       name: input.name.trim(),
       email: input.email.trim().toLowerCase(),
-      password: input.password,
+      redirectTo: `${window.location.origin}/reset`,
     },
   });
   if (error) throw new Error(error.message);
