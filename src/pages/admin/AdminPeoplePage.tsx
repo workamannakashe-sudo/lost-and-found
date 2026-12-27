@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, Loader2, Upload, UserCheck, UserPlus, UserX } from 'lucide-react';
+import { AlertCircle, Eye, EyeOff, Loader2, Upload, UserCheck, UserPlus, UserX } from 'lucide-react';
 import { AdminLayout } from './AdminLayout';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { useToast } from '../../components/ToastContext';
 import { useAuth } from '../../contexts/AuthContext';
+import { MIN_PASSWORD_LENGTH } from '../../lib/constants';
 import {
+  createStaffWithPassword,
   fetchPeople,
   setUserActive,
   uploadStaffCsvRows,
@@ -22,6 +24,8 @@ export function AdminPeoplePage() {
 
   const [staffName, setStaffName] = useState('');
   const [staffEmail, setStaffEmail] = useState('');
+  const [staffPassword, setStaffPassword] = useState('');
+  const [showStaffPassword, setShowStaffPassword] = useState(false);
   const [addingStaff, setAddingStaff] = useState(false);
   const [addError, setAddError] = useState('');
 
@@ -56,16 +60,30 @@ export function AdminPeoplePage() {
       setAddError('Enter a valid email address.');
       return;
     }
+    if (staffPassword && staffPassword.length < MIN_PASSWORD_LENGTH) {
+      setAddError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters (or leave blank).`);
+      return;
+    }
     setAddingStaff(true);
     try {
-      const count = await uploadStaffCsvRows([{ name: cleanName, email: cleanEmail }]);
-      if (count > 0) {
-        showToast(`Added ${cleanEmail} as staff.`, 'success');
+      if (staffPassword) {
+        await createStaffWithPassword({
+          name: cleanName,
+          email: cleanEmail,
+          password: staffPassword,
+        });
+        showToast(`Created staff account for ${cleanEmail}.`, 'success');
       } else {
-        showToast(`${cleanEmail} is already in the list.`, 'info');
+        const count = await uploadStaffCsvRows([{ name: cleanName, email: cleanEmail }]);
+        if (count > 0) {
+          showToast(`Added ${cleanEmail} as staff.`, 'success');
+        } else {
+          showToast(`${cleanEmail} is already in the list.`, 'info');
+        }
       }
       setStaffName('');
       setStaffEmail('');
+      setStaffPassword('');
       load();
     } catch (err) {
       setAddError(err instanceof Error ? err.message : 'Could not add staff member.');
@@ -144,7 +162,7 @@ export function AdminPeoplePage() {
             <span>{addError}</span>
           </div>
         )}
-        <form onSubmit={handleAddSingleStaff} className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3" noValidate>
+        <form onSubmit={handleAddSingleStaff} className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-4" noValidate>
           <input
             type="text"
             value={staffName}
@@ -161,6 +179,24 @@ export function AdminPeoplePage() {
             aria-label="Staff email"
             className="clay-input min-h-[44px] px-3.5 text-sm text-slate-900"
           />
+          <div className="relative">
+            <input
+              type={showStaffPassword ? 'text' : 'password'}
+              value={staffPassword}
+              onChange={(e) => setStaffPassword(e.target.value)}
+              placeholder={`Password (optional, ${MIN_PASSWORD_LENGTH}+ chars)`}
+              aria-label="Staff password"
+              className="clay-input min-h-[44px] w-full pr-10 pl-3.5 text-sm text-slate-900"
+            />
+            <button
+              type="button"
+              onClick={() => setShowStaffPassword((v) => !v)}
+              aria-label={showStaffPassword ? 'Hide password' : 'Show password'}
+              className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-slate-500 hover:text-slate-800"
+            >
+              {showStaffPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
           <button
             type="submit"
             disabled={addingStaff}

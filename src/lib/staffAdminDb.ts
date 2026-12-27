@@ -438,6 +438,23 @@ export async function uploadStaffCsvRows(
   return Number(data ?? 0);
 }
 
+export async function createStaffWithPassword(input: {
+  name: string;
+  email: string;
+  password: string;
+}): Promise<void> {
+  const { data, error } = await supabase.functions.invoke('create-staff', {
+    body: {
+      name: input.name.trim(),
+      email: input.email.trim().toLowerCase(),
+      password: input.password,
+    },
+  });
+  if (error) throw new Error(error.message);
+  const errMsg = (data as { error?: string } | null)?.error;
+  if (errMsg) throw new Error(errMsg);
+}
+
 export async function setUserActive(email: string, active: boolean): Promise<void> {
   const { error } = await supabase.rpc('set_user_active', {
     p_email: email,
