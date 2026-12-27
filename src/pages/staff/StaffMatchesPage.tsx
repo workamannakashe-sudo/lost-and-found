@@ -31,6 +31,7 @@ export function StaffMatchesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [clipBusy, setClipBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -104,6 +105,52 @@ export function StaffMatchesPage() {
     }
   };
 
+  const handleComputeImageScores = async () => {
+    if (!isOnline) {
+      showToast('You are offline.', 'error');
+      return;
+    }
+    setClipBusy(true);
+    try {
+      const [{ attachClipEmbeddingInBackground }, { getSignedPostImageUrl }] = await Promise.all([
+        import('../../lib/clip'),
+        import('../../lib/db'),
+      ]);
+      const targets = matches.slice(0, 10);
+      let processed = 0;
+      for (const m of targets) {
+        const lostPath = m.lost_posts?.post_images?.[0]?.path;
+        const foundPath = m.found_items?.post_images?.[0]?.path;
+        if (lostPath) {
+          const url = await getSignedPostImageUrl(lostPath);
+          if (url) {
+            const resp = await fetch(url);
+            if (resp.ok) {
+              await attachClipEmbeddingInBackground('lost', m.lost_post_id, await resp.blob());
+              processed++;
+            }
+          }
+        }
+        if (foundPath && (m.found_items?.categories?.show_photo ?? true)) {
+          const url = await getSignedPostImageUrl(foundPath);
+          if (url) {
+            const resp = await fetch(url);
+            if (resp.ok) {
+              await attachClipEmbeddingInBackground('found', m.found_item_id, await resp.blob());
+              processed++;
+            }
+          }
+        }
+      }
+      showToast(`Image scoring finished (${processed} photos processed).`, 'success');
+      await load();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Image model unavailable.', 'error');
+    } finally {
+      setClipBusy(false);
+    }
+  };
+
   const visible = matches.filter((m) => m.state === filter);
 
   return (
@@ -116,7 +163,22 @@ export function StaffMatchesPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 rounded-[16px] bg-[#edf3f9] p-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleComputeImageScores}
+            disabled={clipBusy || matches.length === 0}
+            className="clay-btn inline-flex min-h-[40px] items-center gap-1.5 px-3.5 text-xs font-semibold text-[#48719c] disabled:opacity-60"
+          >
+            {clipBusy ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Sparkles className="h-3.5 w-3.5" />
+            )}
+            <span>{clipBusy ? 'Scoring photos...' : 'Score photos (CLIP)'}</span>
+          </button>
+
+          <div className="flex flex-wrap items-center gap-1 rounded-[16px] bg-[#edf3f9] p-1">
           {(['suggested', 'confirmed', 'rejected'] as const).map((tab) => (
             <button
               key={tab}
@@ -130,6 +192,7 @@ export function StaffMatchesPage() {
               {tab} ({matches.filter((m) => m.state === tab).length})
             </button>
           ))}
+          </div>
         </div>
       </div>
 

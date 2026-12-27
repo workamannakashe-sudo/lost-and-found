@@ -1,6 +1,21 @@
 -- seed_demo.sql
 -- Adds 10 realistic fake demo items across Lost, Found, Matches, Returns, Alerts, and Audit Log for pitching.
--- Run this in Supabase Dashboard -> SQL Editor AFTER 001_init.sql and AFTER signing in at least once.
+--
+-- PRODUCTION SAFETY GUARD:
+--   This script refuses to run unless you explicitly enable it in the current SQL session:
+--     set app.allow_demo_seed = 'yes';
+--   Never run this on production.
+--
+-- FIND DEMO RECORDS QUERY (read-only):
+--   select 'lost_posts' as tbl, id, item_name from public.lost_posts where id::text like '11111111-1111-4111-8111-%'
+--   union all
+--   select 'found_items' as tbl, id, item_name from public.found_items where id::text like '22222222-2222-4222-8222-%'
+--   union all
+--   select 'matches' as tbl, id, state from public.matches where id::text like '33333333-3333-4333-8333-%'
+--   union all
+--   select 'post_images' as tbl, id, path from public.post_images where path like '/demo/%'
+--   union all
+--   select 'returns' as tbl, id, receiver_name from public.returns where email = 'aarav.demo@example.com';
 
 do $$
 declare
@@ -46,6 +61,10 @@ declare
   m4 uuid := '33333333-3333-4333-8333-333333333304';
   m5 uuid := '33333333-3333-4333-8333-333333333305';
 begin
+  if current_setting('app.allow_demo_seed', true) is distinct from 'yes' then
+    raise exception 'Demo seed blocked for safety. To run on a non-production database, run: set app.allow_demo_seed = ''yes''; first.';
+  end if;
+
   select id, split_part(name, ' ', 1)
   into v_user_id, v_user_name
   from public.profiles
