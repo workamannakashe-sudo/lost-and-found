@@ -2,14 +2,14 @@
 -- Phase 1 security hardening. Do NOT edit applied migrations (001-004).
 --
 -- BEFORE RUNNING ON SUPABASE:
---   Replace 'REPLACE_WITH_STUDENT_DOMAIN' below with the exact part after '@'
---   (e.g. 'college.edu'). The guard block will abort if the placeholder is left in place.
+--   v_domain is set to 'sipnaengg.ac.in' (exact match; no subdomains, no wildcard).
+--   The guard block prevents accidental wildcard, placeholder, or malformed values.
 
 do $$
 declare
-  v_domain text := 'REPLACE_WITH_STUDENT_DOMAIN';
+  v_domain text := 'sipnaengg.ac.in';
 begin
-  if v_domain = 'REPLACE_WITH_STUDENT_DOMAIN' or v_domain = '*' or position('@' in v_domain) > 0 or position(' ' in v_domain) > 0 or position('.' in v_domain) = 0 then
+  if v_domain = '' or v_domain = 'REPLACE_WITH_STUDENT_DOMAIN' or v_domain = '*' or position('@' in v_domain) > 0 or position(' ' in v_domain) > 0 or position('.' in v_domain) = 0 then
     raise exception 'Set v_domain in 005_security_fixes.sql to your real student email domain (e.g. college.edu) before running.';
   end if;
 
