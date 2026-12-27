@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
+import { clearSignedPostImageCache } from '../lib/db';
 import type { Profile } from '../types';
 
 export const BLOCKED_EMAIL_MESSAGE = 'This email is not allowed. Use your college email.';
@@ -147,6 +148,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!mounted) return;
       setSession(newSession ?? null);
       if (event === 'SIGNED_OUT') {
+        clearSignedPostImageCache();
         setProfile(null);
         setAal('aal1');
         setHasTotpFactor(false);
@@ -164,11 +166,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [loadUserDetails]);
 
   const signOut = useCallback(async () => {
-    await supabase.auth.signOut();
-    setSession(null);
-    setProfile(null);
-    setAal('aal1');
-    setHasTotpFactor(false);
+    try {
+      await supabase.auth.signOut();
+    } catch {
+      // Clear local session state even if the network request fails.
+    } finally {
+      clearSignedPostImageCache();
+      setSession(null);
+      setProfile(null);
+      setAal('aal1');
+      setHasTotpFactor(false);
+    }
   }, []);
 
   const clearAuthError = useCallback(() => setAuthError(''), []);

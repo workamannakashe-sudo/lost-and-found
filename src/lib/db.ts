@@ -24,6 +24,10 @@ export function sanitizeSearchTerm(raw: string): string {
     .slice(0, 80);
 }
 
+export function clearSignedPostImageCache(): void {
+  signedUrlCache.clear();
+}
+
 export async function getSignedPostImageUrl(path: string | null | undefined): Promise<string> {
   if (!path) return '';
   if (path.startsWith('/') || path.startsWith('http://') || path.startsWith('https://')) {

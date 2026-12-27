@@ -50,8 +50,23 @@ export function ReportLostPage() {
     };
   }, [photo]);
 
+  const selectedCategory = categories.find((cat) => String(cat.id) === categoryId);
+  const canUploadPhoto = selectedCategory?.show_photo ?? true;
+
+  useEffect(() => {
+    if (!canUploadPhoto && photo) {
+      URL.revokeObjectURL(photo.previewUrl);
+      setPhoto(null);
+    }
+  }, [canUploadPhoto, photo]);
+
   const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     setError('');
+    if (!canUploadPhoto) {
+      setError('Photos are disabled for this category to protect sensitive information.');
+      e.target.value = '';
+      return;
+    }
     const file = e.target.files?.[0];
     if (!file) return;
     try {
@@ -128,7 +143,7 @@ export function ReportLostPage() {
         place,
         lost_date: lostDate,
         hidden_detail: hiddenDetail,
-        photoBlob: photo?.blob ?? null,
+        photoBlob: canUploadPhoto ? photo?.blob ?? null : null,
       });
       await refreshAuth();
       showToast('Lost item report posted.', 'success');
@@ -177,7 +192,7 @@ export function ReportLostPage() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label htmlFor="lost-owner-name" className="block text-xs font-semibold text-slate-700">
-                    Your full name * (shown on post)
+                    Your full name * (only first name shown publicly)
                   </label>
                   <input
                     id="lost-owner-name"
@@ -372,7 +387,15 @@ export function ReportLostPage() {
               <span className="block text-xs font-semibold text-slate-700">
                 Optional photo (resized under 300 KB, location data stripped)
               </span>
-              {photo ? (
+              {!canUploadPhoto ? (
+                <div className="mt-2 flex items-center gap-2 rounded-[16px] border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs text-amber-900">
+                  <Lock className="h-4 w-4 shrink-0" />
+                  <span>
+                    Photos are disabled for {selectedCategory?.name ?? 'this category'} to protect
+                    personal details.
+                  </span>
+                </div>
+              ) : photo ? (
                 <div className="clay-soft mt-2 flex items-center gap-3 p-3">
                   <img
                     src={photo.previewUrl}
