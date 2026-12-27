@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, Loader2, Upload, UserCheck, UserX } from 'lucide-react';
+import { AlertCircle, Loader2, Upload, UserCheck, UserPlus, UserX } from 'lucide-react';
 import { AdminLayout } from './AdminLayout';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { useToast } from '../../components/ToastContext';
@@ -20,6 +20,11 @@ export function AdminPeoplePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const [staffName, setStaffName] = useState('');
+  const [staffEmail, setStaffEmail] = useState('');
+  const [addingStaff, setAddingStaff] = useState(false);
+  const [addError, setAddError] = useState('');
+
   const [previewRows, setPreviewRows] = useState<Array<{ name: string; email: string }>>([]);
   const [uploading, setUploading] = useState(false);
 
@@ -37,6 +42,37 @@ export function AdminPeoplePage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const handleAddSingleStaff = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAddError('');
+    const cleanName = staffName.trim();
+    const cleanEmail = staffEmail.trim().toLowerCase();
+    if (!cleanName) {
+      setAddError('Enter the staff member name.');
+      return;
+    }
+    if (!isValidEmail(cleanEmail)) {
+      setAddError('Enter a valid email address.');
+      return;
+    }
+    setAddingStaff(true);
+    try {
+      const count = await uploadStaffCsvRows([{ name: cleanName, email: cleanEmail }]);
+      if (count > 0) {
+        showToast(`Added ${cleanEmail} as staff.`, 'success');
+      } else {
+        showToast(`${cleanEmail} is already in the list.`, 'info');
+      }
+      setStaffName('');
+      setStaffEmail('');
+      load();
+    } catch (err) {
+      setAddError(err instanceof Error ? err.message : 'Could not add staff member.');
+    } finally {
+      setAddingStaff(false);
+    }
+  };
 
   const handleCsvFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -92,7 +128,54 @@ export function AdminPeoplePage() {
   };
 
   return (
-    <AdminLayout title="People & Staff CSV" subtitle="Upload staff CSV (name,email) or disable accounts.">
+    <AdminLayout title="People & Staff" subtitle="Add staff directly, upload staff CSV (name,email), or disable accounts.">
+      {/* Direct Add Staff */}
+      <section className="clay-card mb-5 p-5">
+        <h2 className="text-base font-semibold text-slate-900">Add staff member</h2>
+        <p className="mt-1 text-xs text-slate-600">
+          Add a staff email directly. If they already signed in as a student, their role upgrades to staff.
+        </p>
+        {addError && (
+          <div
+            role="alert"
+            className="mt-3 flex items-start gap-2 rounded-[14px] border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-800"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{addError}</span>
+          </div>
+        )}
+        <form onSubmit={handleAddSingleStaff} className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3" noValidate>
+          <input
+            type="text"
+            value={staffName}
+            onChange={(e) => setStaffName(e.target.value)}
+            placeholder="Full name"
+            aria-label="Staff full name"
+            className="clay-input min-h-[44px] px-3.5 text-sm text-slate-900"
+          />
+          <input
+            type="email"
+            value={staffEmail}
+            onChange={(e) => setStaffEmail(e.target.value)}
+            placeholder="staff@example.com"
+            aria-label="Staff email"
+            className="clay-input min-h-[44px] px-3.5 text-sm text-slate-900"
+          />
+          <button
+            type="submit"
+            disabled={addingStaff}
+            className="clay-btn-lost inline-flex min-h-[44px] items-center justify-center gap-2 px-4 text-sm font-semibold disabled:opacity-60"
+          >
+            {addingStaff ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <UserPlus className="h-4 w-4" />
+            )}
+            <span>{addingStaff ? 'Adding...' : 'Add staff'}</span>
+          </button>
+        </form>
+      </section>
+
       {/* CSV Upload */}
       <section className="clay-card mb-5 p-5">
         <h2 className="text-base font-semibold text-slate-900">Upload staff CSV</h2>
