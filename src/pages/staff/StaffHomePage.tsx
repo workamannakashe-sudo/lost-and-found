@@ -128,6 +128,24 @@ export function StaffHomePage() {
 
   return (
     <AppShell>
+      {pendingMatchesCount > 0 && (
+        <Link
+          to="/staff/matches"
+          className="mb-4 flex items-center justify-between gap-3 rounded-[20px] border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-950 transition-colors hover:bg-orange-100/80"
+        >
+          <div className="flex items-center gap-2.5">
+            <Sparkles className="h-5 w-5 shrink-0 text-[#e06a3b]" />
+            <span>
+              <strong>
+                {pendingMatchesCount} {pendingMatchesCount === 1 ? 'match' : 'matches'}
+              </strong>{' '}
+              found and waiting for staff review.
+            </span>
+          </div>
+          <span className="shrink-0 text-xs font-semibold text-[#e06a3b]">Review →</span>
+        </Link>
+      )}
+
       {/* Two big action buttons */}
       <section className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Link

@@ -34,6 +34,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
   const [unreadCount, setUnreadCount] = useState(0);
   const { mastheadRef, headerRef, isScrolled } = useScrollHeaderProgress();
+  const [suggestedMatchesCount, setSuggestedMatchesCount] = useState(0);
 
   useEffect(() => {
     if (!profile?.id) return;
@@ -46,10 +47,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       .then(({ count }) => {
         if (active && typeof count === 'number') setUnreadCount(count);
       });
+
+    if (effectiveRank >= 2) {
+      supabase
+        .from('matches')
+        .select('id', { count: 'exact', head: true })
+        .eq('state', 'suggested')
+        .then(({ count }) => {
+          if (active && typeof count === 'number') setSuggestedMatchesCount(count);
+        });
+    }
     return () => {
       active = false;
     };
-  }, [profile?.id]);
+  }, [profile?.id, effectiveRank]);
 
   const studentNav: NavItem[] = [
     { to: '/', label: 'Home', icon: Home },
@@ -62,7 +73,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     effectiveRank >= 2
       ? [
           { to: '/staff/intake', label: 'Add found', icon: PackagePlus },
-          { to: '/staff/matches', label: 'Matches', icon: Sparkles },
+          { to: '/staff/matches', label: 'Matches', icon: Sparkles, badge: suggestedMatchesCount },
           { to: '/staff', label: 'Return', icon: ClipboardCheck },
         ]
       : [];
@@ -183,7 +194,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   end={item.to === '/staff'}
                   className={({ isActive }) =>
                     cn(
-                      'flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors',
+                      'flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold whitespace-nowrap transition-colors',
                       isActive
                         ? 'bg-[#f58152] text-white shadow-sm'
                         : 'glass-surface text-slate-800'
@@ -192,6 +203,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 >
                   <Icon className="h-3.5 w-3.5" />
                   <span>{item.label}</span>
+                  {item.badge ? (
+                    <span className="rounded-full bg-white/90 px-1.5 py-0.5 text-[10px] font-bold text-[#e06a3b]">
+                      {item.badge}
+                    </span>
+                  ) : null}
                 </NavLink>
               );
             })}

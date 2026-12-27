@@ -87,12 +87,18 @@ export interface ReturnRow {
 export interface AdminLostRow {
   id: string;
   item_name: string;
+  category_id: number;
+  brand: string;
+  colour: string;
+  description: string;
   poster_name: string;
   place: string;
   lost_date: string;
   status: string;
   created_at: string;
-  categories?: { name: string } | null;
+  categories?: { id?: number; name: string; show_photo?: boolean } | null;
+  lost_secrets?: { hidden_detail: string } | Array<{ hidden_detail: string }> | null;
+  post_images?: Array<{ path: string }>;
 }
 
 export interface PersonRow {
@@ -204,6 +210,23 @@ export async function decideMatch(matchId: string, confirm: boolean): Promise<vo
     p_confirm: confirm,
   });
   if (error) throw new Error(error.message);
+}
+
+export async function setMatchState(
+  matchId: string,
+  state: 'suggested' | 'confirmed' | 'rejected'
+): Promise<void> {
+  const { error } = await supabase.rpc('set_match_state', {
+    p_match: matchId,
+    p_state: state,
+  });
+  if (error) {
+    if (error.message.includes('set_match_state') && state !== 'suggested') {
+      await decideMatch(matchId, state === 'confirmed');
+      return;
+    }
+    throw new Error(error.message);
+  }
 }
 
 export async function sendNoticeEmail(
@@ -365,18 +388,49 @@ export async function fetchAdminDashboard() {
 export async function fetchAdminLostPosts(): Promise<AdminLostRow[]> {
   const { data, error } = await supabase
     .from('lost_posts')
-    .select('id, item_name, poster_name, place, lost_date, status, created_at, categories(name)')
+    .select(
+      'id, item_name, category_id, brand, colour, description, poster_name, place, lost_date, status, created_at, categories(id, name, show_photo), lost_secrets(hidden_detail), post_images(path)'
+    )
     .order('created_at', { ascending: false })
     .limit(100);
   if (error) throw new Error(error.message);
   return (data ?? []) as unknown as AdminLostRow[];
 }
 
+export async function updateFoundItem(input: {
+  id: string;
+  item_name: string;
+  category_id: number;
+  brand: string;
+  colour: string;
+  description: string;
+  place: string;
+  found_date: string;
+  shelf: string;
+  hidden_detail: string;
+}): Promise<void> {
+  const { error } = await supabase.rpc('update_found_item', {
+    p_id: input.id,
+    p: {
+      item_name: input.item_name.trim(),
+      category_id: input.category_id,
+      brand: input.brand.trim(),
+      colour: input.colour.trim(),
+      description: input.description.trim(),
+      place: input.place.trim(),
+      found_date: input.found_date,
+      shelf: input.shelf.trim(),
+      hidden_detail: input.hidden_detail.trim(),
+    },
+  });
+  if (error) throw new Error(error.message);
+}
+
 export async function fetchAdminFoundItems(): Promise<StaffFoundRow[]> {
   const { data, error } = await supabase
     .from('found_items')
     .select(
-      'id, item_name, category_id, brand, colour, description, place, found_date, desk_id, status, created_at, categories(id, name, show_photo), desks(id, name, location), found_private(hidden_detail, shelf, receipt_no, transfer_to, transfer_by)'
+      'id, item_name, category_id, brand, colour, description, place, found_date, desk_id, status, created_at, categories(id, name, show_photo), desks(id, name, location), found_private(hidden_detail, shelf, receipt_no, transfer_to, transfer_by), post_images(path)'
     )
     .order('created_at', { ascending: false })
     .limit(100);
@@ -438,16 +492,15 @@ export async function uploadStaffCsvRows(
   return Number(data ?? 0);
 }
 
-export async function createStaffWithPassword(input: {
+export async function inviteStaffMember(input: {
   name: string;
   email: string;
-  password: string;
 }): Promise<void> {
   const { data, error } = await supabase.functions.invoke('create-staff', {
     body: {
       name: input.name.trim(),
       email: input.email.trim().toLowerCase(),
-      password: input.password,
+      redirectTo: `${window.location.origin}/reset`,
     },
   });
   if (error) throw new Error(error.message);

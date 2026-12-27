@@ -4,19 +4,24 @@ import { AlertCircle, Camera, Info, Loader2, Lock, Send, Trash2 } from 'lucide-r
 import { AppShell } from '../components/AppShell';
 import { useToast } from '../components/ToastContext';
 import { useAuth } from '../contexts/AuthContext';
-import { CAMPUS_LOCATION_SUGGESTIONS } from '../lib/constants';
+import { CAMPUS_LOCATION_SUGGESTIONS, PHONE_REGEX } from '../lib/constants';
 import { createLostPost, fetchCategories } from '../lib/db';
 import { attachClipEmbeddingInBackground } from '../lib/clip';
 import { getTodayInputDate, resizeImageToJpegBlob, type EncodedPhotoBlob } from '../lib/utils';
 import type { Category } from '../types';
 
 export function ReportLostPage() {
-  const { user, isOnline } = useAuth();
+  const { user, profile, refreshAuth, isOnline } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [requestId] = useState(() => crypto.randomUUID());
+
+  const [posterName, setPosterName] = useState(() => profile?.name ?? '');
+  const [studentId, setStudentId] = useState(() => profile?.college_id ?? '');
+  const [phone, setPhone] = useState(() => profile?.phone ?? '');
+  const ownerEmail = profile?.email ?? user?.email ?? '';
 
   const [itemName, setItemName] = useState('');
   const [categoryId, setCategoryId] = useState('');
@@ -71,6 +76,18 @@ export function ReportLostPage() {
       setError('Your session expired. Sign in again to submit.');
       return;
     }
+    if (posterName.trim().length < 2) {
+      setError('Enter your full name so staff know whose item was lost.');
+      return;
+    }
+    if (!studentId.trim()) {
+      setError('Enter your Student ID.');
+      return;
+    }
+    if (phone.trim() && !PHONE_REGEX.test(phone.trim())) {
+      setError('Phone number must be 10 digits (or leave it blank).');
+      return;
+    }
     if (itemName.trim().length < 2 || itemName.trim().length > 80) {
       setError('Item name must be between 2 and 80 characters.');
       return;
@@ -101,6 +118,9 @@ export function ReportLostPage() {
       const postId = await createLostPost({
         userId: user.id,
         requestId,
+        poster_name: posterName,
+        college_id: studentId,
+        phone,
         item_name: itemName,
         category_id: Number(categoryId),
         brand,
@@ -114,6 +134,7 @@ export function ReportLostPage() {
       if (photo?.blob && postId) {
         void attachClipEmbeddingInBackground('lost', postId, photo.blob);
       }
+      await refreshAuth();
       showToast('Lost item report posted.', 'success');
       navigate(`/post/${postId}`, { replace: true });
     } catch (err) {
@@ -152,6 +173,67 @@ export function ReportLostPage() {
           )}
 
           <form onSubmit={handleSubmit} className="mt-5 space-y-4" noValidate>
+            {/* Owner identity & private contact */}
+            <div className="clay-soft space-y-3 p-4">
+              <p className="text-xs font-semibold text-slate-800 uppercase">
+                Owner details
+              </p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="lost-owner-name" className="block text-xs font-semibold text-slate-700">
+                    Your full name * (shown on post)
+                  </label>
+                  <input
+                    id="lost-owner-name"
+                    type="text"
+                    value={posterName}
+                    onChange={(e) => setPosterName(e.target.value)}
+                    placeholder="e.g. Aman Nakashe"
+                    className="clay-input mt-1 min-h-[44px] w-full px-3 text-sm text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="lost-student-id" className="block text-xs font-semibold text-slate-700">
+                    Student ID * (staff only)
+                  </label>
+                  <input
+                    id="lost-student-id"
+                    type="text"
+                    value={studentId}
+                    onChange={(e) => setStudentId(e.target.value)}
+                    placeholder="e.g. 24BT1042"
+                    className="clay-input mt-1 min-h-[44px] w-full px-3 text-sm text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="lost-owner-email" className="block text-xs font-semibold text-slate-700">
+                    Email * (staff only)
+                  </label>
+                  <input
+                    id="lost-owner-email"
+                    type="email"
+                    value={ownerEmail}
+                    readOnly
+                    className="clay-input mt-1 min-h-[44px] w-full bg-slate-100 px-3 text-sm text-slate-600"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="lost-owner-phone" className="block text-xs font-semibold text-slate-700">
+                    Phone number (optional, staff only)
+                  </label>
+                  <input
+                    id="lost-owner-phone"
+                    type="tel"
+                    maxLength={10}
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                    placeholder="10-digit number"
+                    className="clay-input mt-1 min-h-[44px] w-full px-3 text-sm text-slate-900"
+                  />
+                </div>
+              </div>
+            </div>
+
             <div>
               <label htmlFor="lost-name" className="block text-xs font-semibold text-slate-700">
                 Item name *
