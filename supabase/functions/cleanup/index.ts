@@ -134,6 +134,7 @@ Deno.serve(async (req) => {
     // ===== PHASE B: Delete files only after all reads succeeded; clear photo_path ONLY after file removal =====
 
     let deletedReturnPhotos = 0;
+    let skippedReturnPhotos = 0;
     for (let i = 0; i < oldReturns.length; i += REMOVE_BATCH) {
       const batch = oldReturns.slice(i, i + REMOVE_BATCH);
       const paths = batch.map((r) => r.photo_path);
@@ -147,6 +148,7 @@ Deno.serve(async (req) => {
           {
             error: `Failed to remove return photos batch: ${removeErr.message}`,
             deletedReturnPhotos,
+            skippedReturnPhotos,
             deletedOrphanPostImages: 0,
           },
           500
@@ -154,9 +156,36 @@ Deno.serve(async (req) => {
       }
 
       const removedNames = new Set((removed ?? []).map((f) => f.name));
-      const confirmedIds = batch
-        .filter((r) => removedNames.size === 0 || removedNames.has(r.photo_path))
-        .map((r) => r.id);
+      const confirmedIds: string[] = [];
+
+      for (const r of batch) {
+        if (removedNames.has(r.photo_path)) {
+          confirmedIds.push(r.id);
+          continue;
+        }
+
+        // Storage did not report this path as removed (e.g. returned an empty list).
+        // Explicitly check whether the file still exists before clearing photo_path.
+        const slashIdx = r.photo_path.lastIndexOf('/');
+        const folder = slashIdx >= 0 ? r.photo_path.slice(0, slashIdx) : '';
+        const filename = slashIdx >= 0 ? r.photo_path.slice(slashIdx + 1) : r.photo_path;
+
+        const { data: listed, error: checkErr } = await adminClient.storage
+          .from('return-photos')
+          .list(folder, { limit: 100, search: filename });
+
+        if (checkErr) {
+          skippedReturnPhotos++;
+          continue;
+        }
+
+        const stillExists = (listed ?? []).some((f) => f.name === filename);
+        if (!stillExists) {
+          confirmedIds.push(r.id);
+        } else {
+          skippedReturnPhotos++;
+        }
+      }
 
       if (confirmedIds.length > 0) {
         const { error: updateErr } = await adminClient
@@ -169,6 +198,7 @@ Deno.serve(async (req) => {
             {
               error: `Files removed but failed to clear photo_path: ${updateErr.message}`,
               deletedReturnPhotos,
+              skippedReturnPhotos,
               deletedOrphanPostImages: 0,
             },
             500
@@ -190,6 +220,7 @@ Deno.serve(async (req) => {
           {
             error: `Failed to remove orphan post-images batch: ${removeErr.message}`,
             deletedReturnPhotos,
+            skippedReturnPhotos,
             deletedOrphanPostImages,
           },
           500
@@ -202,6 +233,7 @@ Deno.serve(async (req) => {
       ok: true,
       linkedPostImagesScanned: linkedSet.size,
       deletedReturnPhotos,
+      skippedReturnPhotos,
       deletedOrphanPostImages,
     });
   } catch (err) {

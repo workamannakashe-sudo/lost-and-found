@@ -139,3 +139,149 @@ describe('Cleanup pagination & fail-safe deletion', () => {
     expect(res.removed).toEqual([]);
   });
 });
+
+interface ReturnCleanupDeps {
+  removeReturnPhotos: (paths: string[]) => Promise<{ data: Array<{ name: string }> | null; error: { message: string } | null }>;
+  listReturnPhotos: (folder: string, search: string) => Promise<{ data: Array<{ name: string }> | null; error: { message: string } | null }>;
+  clearPhotoPaths: (ids: string[]) => Promise<{ error: { message: string } | null }>;
+}
+
+/**
+ * Mirrors the return-photo confirmation logic in supabase/functions/cleanup/index.ts.
+ */
+async function confirmAndClearReturnPhotos(
+  batch: Array<{ id: string; photo_path: string }>,
+  deps: ReturnCleanupDeps
+) {
+  const paths = batch.map((r) => r.photo_path);
+  const { data: removed, error: removeErr } = await deps.removeReturnPhotos(paths);
+  if (removeErr) {
+    return { ok: false, error: removeErr.message, clearedIds: [] as string[], skipped: batch.length };
+  }
+
+  const removedNames = new Set((removed ?? []).map((f) => f.name));
+  const confirmedIds: string[] = [];
+  let skipped = 0;
+
+  for (const r of batch) {
+    if (removedNames.has(r.photo_path)) {
+      confirmedIds.push(r.id);
+      continue;
+    }
+    const slashIdx = r.photo_path.lastIndexOf('/');
+    const folder = slashIdx >= 0 ? r.photo_path.slice(0, slashIdx) : '';
+    const filename = slashIdx >= 0 ? r.photo_path.slice(slashIdx + 1) : r.photo_path;
+
+    const { data: listed, error: checkErr } = await deps.listReturnPhotos(folder, filename);
+    if (checkErr) {
+      skipped++;
+      continue;
+    }
+    const stillExists = (listed ?? []).some((f) => f.name === filename);
+    if (!stillExists) {
+      confirmedIds.push(r.id);
+    } else {
+      skipped++;
+    }
+  }
+
+  if (confirmedIds.length > 0) {
+    const { error: updateErr } = await deps.clearPhotoPaths(confirmedIds);
+    if (updateErr) {
+      return { ok: false, error: updateErr.message, clearedIds: [] as string[], skipped };
+    }
+  }
+
+  return { ok: true, clearedIds: confirmedIds, skipped };
+}
+
+describe('Cleanup return photo_path confirmation', () => {
+  it('does NOT clear photo_path when remove() returns [] and the file still exists', async () => {
+    const cleared: string[] = [];
+    const res = await confirmAndClearReturnPhotos(
+      [{ id: 'ret-1', photo_path: 'staff-1/photo.jpg' }],
+      {
+        removeReturnPhotos: async () => ({ data: [], error: null }),
+        listReturnPhotos: async () => ({ data: [{ name: 'photo.jpg' }], error: null }),
+        clearPhotoPaths: async (ids) => {
+          cleared.push(...ids);
+          return { error: null };
+        },
+      }
+    );
+
+    expect(res.ok).toBe(true);
+    expect(res.clearedIds).toEqual([]);
+    expect(res.skipped).toBe(1);
+    expect(cleared).toEqual([]);
+  });
+
+  it('clears photo_path when remove() returns [] and existence check confirms file is gone', async () => {
+    const cleared: string[] = [];
+    const res = await confirmAndClearReturnPhotos(
+      [{ id: 'ret-2', photo_path: 'staff-1/gone.jpg' }],
+      {
+        removeReturnPhotos: async () => ({ data: [], error: null }),
+        listReturnPhotos: async () => ({ data: [], error: null }),
+        clearPhotoPaths: async (ids) => {
+          cleared.push(...ids);
+          return { error: null };
+        },
+      }
+    );
+
+    expect(res.ok).toBe(true);
+    expect(res.clearedIds).toEqual(['ret-2']);
+    expect(res.skipped).toBe(0);
+    expect(cleared).toEqual(['ret-2']);
+  });
+
+  it('does NOT clear photo_path when remove() returns [] and existence check errors', async () => {
+    const cleared: string[] = [];
+    const res = await confirmAndClearReturnPhotos(
+      [{ id: 'ret-3', photo_path: 'staff-1/err.jpg' }],
+      {
+        removeReturnPhotos: async () => ({ data: [], error: null }),
+        listReturnPhotos: async () => ({ data: null, error: { message: 'storage timeout' } }),
+        clearPhotoPaths: async (ids) => {
+          cleared.push(...ids);
+          return { error: null };
+        },
+      }
+    );
+
+    expect(res.ok).toBe(true);
+    expect(res.clearedIds).toEqual([]);
+    expect(res.skipped).toBe(1);
+    expect(cleared).toEqual([]);
+  });
+
+  it('clears only confirmed removed rows on partial batch removal', async () => {
+    const cleared: string[] = [];
+    const res = await confirmAndClearReturnPhotos(
+      [
+        { id: 'ret-a', photo_path: 'staff-1/a.jpg' },
+        { id: 'ret-b', photo_path: 'staff-1/b.jpg' },
+      ],
+      {
+        removeReturnPhotos: async () => ({
+          data: [{ name: 'staff-1/a.jpg' }],
+          error: null,
+        }),
+        listReturnPhotos: async (_folder, search) => ({
+          data: search === 'b.jpg' ? [{ name: 'b.jpg' }] : [],
+          error: null,
+        }),
+        clearPhotoPaths: async (ids) => {
+          cleared.push(...ids);
+          return { error: null };
+        },
+      }
+    );
+
+    expect(res.ok).toBe(true);
+    expect(res.clearedIds).toEqual(['ret-a']);
+    expect(res.skipped).toBe(1);
+    expect(cleared).toEqual(['ret-a']);
+  });
+});

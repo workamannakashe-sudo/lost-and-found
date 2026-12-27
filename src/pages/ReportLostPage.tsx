@@ -6,7 +6,6 @@ import { useToast } from '../components/ToastContext';
 import { useAuth } from '../contexts/AuthContext';
 import { CAMPUS_LOCATION_SUGGESTIONS, PHONE_REGEX } from '../lib/constants';
 import { createLostPost, fetchCategories } from '../lib/db';
-import { attachClipEmbeddingInBackground } from '../lib/clip';
 import { getTodayInputDate, resizeImageToJpegBlob, type EncodedPhotoBlob } from '../lib/utils';
 import type { Category } from '../types';
 
@@ -131,9 +130,6 @@ export function ReportLostPage() {
         hidden_detail: hiddenDetail,
         photoBlob: photo?.blob ?? null,
       });
-      if (photo?.blob && postId) {
-        void attachClipEmbeddingInBackground('lost', postId, photo.blob);
-      }
       await refreshAuth();
       showToast('Lost item report posted.', 'success');
       navigate(`/post/${postId}`, { replace: true });

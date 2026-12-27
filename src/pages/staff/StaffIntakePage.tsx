@@ -8,7 +8,6 @@ import { useAuth } from '../../contexts/AuthContext';
 import { CAMPUS_LOCATION_SUGGESTIONS } from '../../lib/constants';
 import { fetchCategories, fetchDesks } from '../../lib/db';
 import { createFoundItem } from '../../lib/staffAdminDb';
-import { attachClipEmbeddingInBackground } from '../../lib/clip';
 import { getTodayInputDate, type EncodedPhotoBlob } from '../../lib/utils';
 import type { Category, Desk } from '../../types';
 
@@ -119,9 +118,6 @@ export function StaffIntakePage() {
         photoBlob: allowPhoto ? photo?.blob ?? null : null,
       });
       setSavedReceipt(res);
-      if (allowPhoto && photo?.blob && res.itemId) {
-        void attachClipEmbeddingInBackground('found', res.itemId, photo.blob);
-      }
       showToast(`Found item saved. Receipt #${res.receipt}`, 'success');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save found item.');
