@@ -1,0 +1,233 @@
+import React, { useEffect, useState } from 'react';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
+import {
+  Bell,
+  ClipboardCheck,
+  FileText,
+  Home,
+  LogOut,
+  PackagePlus,
+  PlusCircle,
+  Shield,
+  Sparkles,
+  WifiOff,
+} from 'lucide-react';
+import { BrandMark } from './BrandMark';
+import { useAuth } from '../contexts/AuthContext';
+import { supabase } from '../lib/supabase';
+import { cn } from '../lib/utils';
+
+interface NavItem {
+  to: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  badge?: number;
+}
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const { profile, effectiveRank, isOnline, signOut } = useAuth();
+  const navigate = useNavigate();
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    if (!profile?.id) return;
+    let active = true;
+    supabase
+      .from('notifications')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', profile.id)
+      .eq('read', false)
+      .then(({ count }) => {
+        if (active && typeof count === 'number') setUnreadCount(count);
+      });
+    return () => {
+      active = false;
+    };
+  }, [profile?.id]);
+
+  const studentNav: NavItem[] = [
+    { to: '/', label: 'Home', icon: Home },
+    { to: '/lost/new', label: 'Report lost', icon: PlusCircle },
+    { to: '/me', label: 'My posts', icon: FileText },
+    { to: '/alerts', label: 'Alerts', icon: Bell, badge: unreadCount },
+  ];
+
+  const staffNav: NavItem[] =
+    effectiveRank >= 2
+      ? [
+          { to: '/staff/intake', label: 'Add found', icon: PackagePlus },
+          { to: '/staff/matches', label: 'Matches', icon: Sparkles },
+          { to: '/staff', label: 'Return', icon: ClipboardCheck },
+        ]
+      : [];
+
+  const isAdminAccount =
+    profile?.role === 'admin' || profile?.role === 'super_admin' || effectiveRank >= 3;
+  const adminNav: NavItem[] = isAdminAccount
+    ? [{ to: '/admin', label: 'Admin', icon: Shield }]
+    : [];
+
+  const allNav = [...studentNav, ...staffNav, ...adminNav];
+
+  const handleLogout = async () => {
+    await signOut();
+    navigate('/login', { replace: true });
+  };
+
+  const roleLabel =
+    profile?.role === 'super_admin'
+      ? 'Super Admin'
+      : profile?.role === 'admin'
+      ? 'Admin'
+      : profile?.role === 'staff'
+      ? 'Staff'
+      : 'Student';
+
+  return (
+    <div className="relative min-h-dvh pb-24 lg:pb-10">
+      <div className="campus-backdrop" aria-hidden="true">
+        <div className="campus-blob campus-blob-sky" />
+        <div className="campus-blob campus-blob-coral" />
+        <div className="campus-blob campus-blob-blue" />
+      </div>
+
+      {/* Top header */}
+      <header className="sticky top-0 z-40 px-3 pt-2.5 sm:px-6">
+        <div className="glass-surface mx-auto flex max-w-6xl items-center justify-between gap-2 rounded-[22px] px-3.5 py-2.5 sm:px-5">
+          <Link to="/" className="flex items-center gap-2.5 rounded-xl focus-visible:outline-2">
+            <BrandMark variant="blue" size="sm" />
+          </Link>
+
+          {/* Desktop navigation */}
+          <nav
+            aria-label="Primary navigation"
+            className="hidden items-center gap-1 lg:flex"
+          >
+            {allNav.map((item) => {
+              const Icon = item.icon;
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.to === '/' || item.to === '/staff'}
+                  className={({ isActive }) =>
+                    cn(
+                      'relative flex min-h-[40px] items-center gap-1.5 rounded-[14px] px-3 text-xs font-semibold transition-colors',
+                      isActive
+                        ? 'bg-[#5a87b4] text-white shadow-sm'
+                        : 'text-slate-700 hover:bg-[#edf3f9] hover:text-slate-900'
+                    )
+                  }
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>{item.label}</span>
+                  {item.badge ? (
+                    <span className="ml-0.5 rounded-full bg-[#f58152] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                      {item.badge}
+                    </span>
+                  ) : null}
+                </NavLink>
+              );
+            })}
+          </nav>
+
+          <div className="flex items-center gap-2">
+            <span className="hidden rounded-full bg-[#edf3f9] px-2.5 py-1 text-[11px] font-semibold text-[#48719c] sm:inline-block">
+              {profile?.name ? `${profile.name} · ` : ''}
+              {roleLabel}
+            </span>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="clay-btn flex min-h-[40px] items-center gap-1.5 px-3 text-xs font-semibold text-slate-800"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>Sign out</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile secondary staff/admin strip if staff/admin */}
+        {(staffNav.length > 0 || adminNav.length > 0) && (
+          <nav
+            aria-label="Staff and admin shortcuts"
+            className="no-scrollbar mx-auto mt-2 flex max-w-6xl items-center gap-1.5 overflow-x-auto lg:hidden"
+          >
+            {[...staffNav, ...adminNav].map((item) => {
+              const Icon = item.icon;
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.to === '/staff'}
+                  className={({ isActive }) =>
+                    cn(
+                      'flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-[14px] px-3 text-xs font-semibold transition-colors',
+                      isActive
+                        ? 'bg-[#f58152] text-white shadow-sm'
+                        : 'glass-surface text-slate-800'
+                    )
+                  }
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{item.label}</span>
+                </NavLink>
+              );
+            })}
+          </nav>
+        )}
+      </header>
+
+      {/* Offline banner */}
+      {!isOnline && (
+        <div className="relative z-30 mx-auto mt-3 max-w-6xl px-3 sm:px-6">
+          <div
+            role="status"
+            className="flex items-center gap-2.5 rounded-[18px] border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900"
+          >
+            <WifiOff className="h-4 w-4 shrink-0" />
+            <span>You are offline. Showing cached view; submissions are paused.</span>
+          </div>
+        </div>
+      )}
+
+      {/* Main content */}
+      <main className="relative z-10 mx-auto mt-4 w-full max-w-6xl px-3 sm:px-6">
+        {children}
+      </main>
+
+      {/* Mobile bottom navigation bar (Student core 4 items, 360px friendly) */}
+      <nav
+        aria-label="Mobile navigation"
+        className="glass-surface pb-safe fixed inset-x-2 bottom-2 z-40 grid grid-cols-4 gap-1 rounded-[22px] p-1.5 lg:hidden"
+      >
+        {studentNav.map((item) => {
+          const Icon = item.icon;
+          return (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.to === '/'}
+              className={({ isActive }) =>
+                cn(
+                  'relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[16px] px-1 text-[11px] font-semibold transition-colors',
+                  isActive
+                    ? 'bg-[#5a87b4] text-white shadow-sm'
+                    : 'text-slate-700 hover:bg-[#edf3f9]'
+                )
+              }
+            >
+              <Icon className="h-4 w-4" />
+              <span className="truncate">{item.label}</span>
+              {item.badge ? (
+                <span className="absolute top-1.5 right-2.5 rounded-full bg-[#f58152] px-1.5 text-[10px] font-bold text-white">
+                  {item.badge}
+                </span>
+              ) : null}
+            </NavLink>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}

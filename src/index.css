@@ -1,0 +1,319 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Poppins", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --color-lost: #5a87b4;
+  --color-lost-dark: #48719c;
+  --color-lost-light: #76a1cb;
+  --color-found: #f58152;
+  --color-found-dark: #e06a3b;
+  --color-found-light: #fda37b;
+  --color-success: #15803d;
+  --color-canvas: #eef3f8;
+}
+
+@layer base {
+  html {
+    font-family: "Poppins", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+    color: #162436;
+    background-color: #eef3f8;
+  }
+
+  body {
+    min-height: 100dvh;
+    margin: 0;
+    background: #eef3f8;
+    overflow-x: clip;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+  }
+}
+
+/* Soft airy light-blue backdrop matching the clean Dribbble mobile aesthetic */
+.campus-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background: linear-gradient(180deg, #edf3f9 0%, #f3f7fb 52%, #e8f0f7 100%);
+}
+
+.campus-blob {
+  position: absolute;
+  border-radius: 9999px;
+  transform: translate3d(0, 0, 0);
+}
+
+.campus-blob-sky {
+  top: -9rem;
+  left: -9rem;
+  width: 24rem;
+  height: 24rem;
+  background: rgba(133, 174, 214, 0.24);
+  filter: blur(28px);
+}
+
+.campus-blob-coral {
+  top: 22rem;
+  right: -10rem;
+  width: 22rem;
+  height: 22rem;
+  background: rgba(250, 144, 99, 0.14);
+  filter: blur(42px);
+}
+
+.campus-blob-blue {
+  bottom: -8rem;
+  left: 16%;
+  width: 28rem;
+  height: 28rem;
+  background: rgba(110, 156, 200, 0.2);
+  filter: blur(48px);
+}
+
+.campus-blob-mint {
+  bottom: 24%;
+  right: 12%;
+  width: 14rem;
+  height: 14rem;
+  background: rgba(167, 210, 232, 0.2);
+  filter: blur(36px);
+}
+
+/* Signature rounded steel-blue header panel */
+.hero-steel-header {
+  background: linear-gradient(160deg, #6b97c2 0%, #5a87b4 58%, #4f7ba8 100%);
+  box-shadow:
+    0 16px 32px -18px rgba(45, 79, 114, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+
+/* Soft rounded white cards with airy shadow */
+.clay-card {
+  border-radius: 24px;
+  background: #ffffff;
+  border: 1px solid rgba(212, 224, 236, 0.65);
+  box-shadow:
+    0 14px 30px -16px rgba(42, 68, 98, 0.16),
+    0 2px 6px rgba(42, 68, 98, 0.04);
+}
+
+.clay-soft {
+  border-radius: 20px;
+  background: #f6f9fc;
+  border: 1px solid rgba(212, 224, 236, 0.72);
+  box-shadow:
+    0 6px 16px -10px rgba(42, 68, 98, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.clay-btn {
+  border-radius: 20px;
+  background: #ffffff;
+  color: #1e2f42;
+  border: 1px solid rgba(212, 224, 236, 0.85);
+  box-shadow:
+    0 6px 16px -10px rgba(42, 68, 98, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 140ms ease,
+    opacity 140ms ease;
+}
+
+.clay-btn:hover:not(:disabled) {
+  background: #f8fbff;
+  box-shadow:
+    0 10px 20px -10px rgba(42, 68, 98, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+}
+
+.clay-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.clay-btn-lost {
+  border-radius: 22px;
+  background: linear-gradient(155deg, #6d98c4 0%, #5885b2 65%, #48719c 100%);
+  color: #ffffff;
+  box-shadow:
+    0 12px 24px -10px rgba(72, 113, 156, 0.52),
+    inset 0 1px 1px rgba(255, 255, 255, 0.35),
+    inset 0 -3px 6px rgba(34, 62, 92, 0.24);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 140ms ease;
+}
+
+.clay-btn-lost:hover:not(:disabled) {
+  filter: brightness(1.04);
+}
+
+.clay-btn-lost:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.clay-btn-found {
+  border-radius: 22px;
+  background: linear-gradient(155deg, #ffa078 0%, #f58152 60%, #e06a3b 100%);
+  color: #ffffff;
+  box-shadow:
+    0 12px 24px -10px rgba(224, 106, 59, 0.48),
+    inset 0 1px 1px rgba(255, 255, 255, 0.4),
+    inset 0 -3px 6px rgba(146, 56, 24, 0.22);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 140ms ease;
+}
+
+.clay-btn-found:hover:not(:disabled) {
+  filter: brightness(1.04);
+}
+
+.clay-btn-found:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.clay-btn-success {
+  border-radius: 22px;
+  background: linear-gradient(155deg, #22c55e 0%, #16a34a 60%, #15803d 100%);
+  color: #ffffff;
+  box-shadow:
+    0 10px 22px -10px rgba(22, 163, 74, 0.42),
+    inset 0 1px 1px rgba(255, 255, 255, 0.35);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 140ms ease;
+}
+
+.clay-btn-success:hover:not(:disabled) {
+  filter: brightness(1.04);
+}
+
+.clay-btn-success:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.clay-input {
+  border-radius: 18px;
+  background: #ffffff;
+  border: 1px solid rgba(203, 217, 232, 0.9);
+  box-shadow: inset 0 1px 3px rgba(42, 68, 98, 0.05);
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+
+.clay-input:focus {
+  outline: none;
+  background: #ffffff;
+  border-color: #5a87b4;
+  box-shadow: 0 0 0 3px rgba(90, 135, 180, 0.22);
+}
+
+/* Glassmorphism surfaces for floating nav, sticky filter bar, and modals */
+.glass-surface {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 10px 28px -12px rgba(42, 68, 98, 0.16);
+}
+
+.glass-modal {
+  background: rgba(252, 253, 255, 0.97);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 28px 60px -16px rgba(15, 23, 42, 0.28);
+}
+
+/* Circular white Open button inside the Lost & Found hero cards */
+.hero-open-circle {
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 8px 20px -6px rgba(24, 42, 62, 0.28);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease;
+}
+
+.group:hover .hero-open-circle {
+  transform: scale(1.06);
+  background: #ffffff;
+}
+
+.group:active .hero-open-circle {
+  transform: scale(0.95);
+}
+
+/* Skeleton shimmer */
+@keyframes clay-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    rgba(222, 233, 245, 0.7) 25%,
+    rgba(255, 255, 255, 0.95) 50%,
+    rgba(222, 233, 245, 0.7) 75%
+  );
+  background-size: 200% 100%;
+  animation: clay-shimmer 1.5s ease-in-out infinite;
+}
+
+/* Horizontal scrollbar hiding for chip and thumbnail carousels */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Safe area padding helper for mobile bottom nav */
+.pb-safe {
+  padding-bottom: max(0.35rem, env(safe-area-inset-bottom));
+}
+
+:focus-visible {
+  outline: 2px solid #5a87b4;
+  outline-offset: 2px;
+}
+
+@keyframes modal-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-modal-rise {
+  animation: modal-rise 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
