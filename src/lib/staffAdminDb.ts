@@ -118,19 +118,42 @@ export interface AuditLogRow {
   at: string;
 }
 
+export const STAFF_ADMIN_PAGE_SIZE = 50;
+
+export interface PaginatedResult<T> {
+  rows: T[];
+  total: number;
+}
+
 /* ===== STAFF ===== */
 
-export async function fetchStaffFoundItems(): Promise<StaffFoundRow[]> {
-  const { data, error } = await supabase
+export async function fetchSuggestedMatchesCount(): Promise<number> {
+  const { count, error } = await supabase
+    .from('matches')
+    .select('id', { count: 'exact', head: true })
+    .eq('state', 'suggested');
+  if (error) throw new Error(error.message);
+  return count ?? 0;
+}
+
+export async function fetchStaffFoundItems(
+  page = 1,
+  pageSize = STAFF_ADMIN_PAGE_SIZE
+): Promise<PaginatedResult<StaffFoundRow>> {
+  const from = Math.max(0, (page - 1) * pageSize);
+  const to = from + pageSize - 1;
+  const { data, error, count } = await supabase
     .from('found_items')
     .select(
-      'id, item_name, category_id, brand, colour, description, place, found_date, desk_id, status, created_at, categories(id, name, show_photo), desks(id, name, location), found_private(hidden_detail, shelf, receipt_no, transfer_to, transfer_by), post_images(path)'
+      'id, item_name, category_id, brand, colour, description, place, found_date, desk_id, status, created_at, categories(id, name, show_photo), desks(id, name, location), found_private(hidden_detail, shelf, receipt_no, transfer_to, transfer_by), post_images(path)',
+      { count: 'exact' }
     )
     .in('status', ['open', 'pending', 'expired'])
     .order('created_at', { ascending: false })
-    .limit(100);
+    .range(from, to);
   if (error) throw new Error(error.message);
-  return (data ?? []) as unknown as StaffFoundRow[];
+  const rows = (data ?? []) as unknown as StaffFoundRow[];
+  return { rows, total: count ?? rows.length };
 }
 
 export async function createFoundItem(input: {
@@ -192,16 +215,31 @@ export async function createFoundItem(input: {
   return { itemId, receipt };
 }
 
-export async function fetchMatches(): Promise<MatchRow[]> {
-  const { data, error } = await supabase
+export async function fetchMatches(
+  page = 1,
+  pageSize = STAFF_ADMIN_PAGE_SIZE,
+  state?: 'suggested' | 'confirmed' | 'rejected'
+): Promise<PaginatedResult<MatchRow>> {
+  const from = Math.max(0, (page - 1) * pageSize);
+  const to = from + pageSize - 1;
+  let query = supabase
     .from('matches')
     .select(
-      'id, lost_post_id, found_item_id, score, state, decided_by, lost_posts(id, item_name, brand, colour, description, place, lost_date, status, poster_name, categories(name), lost_secrets(hidden_detail), post_images(path)), found_items(id, item_name, brand, colour, description, place, found_date, status, desks(name, location), categories(name, show_photo), found_private(hidden_detail, shelf, receipt_no), post_images(path)), notifications(id, email_status, created_at)'
+      'id, lost_post_id, found_item_id, score, state, decided_by, lost_posts(id, item_name, brand, colour, description, place, lost_date, status, poster_name, categories(name), lost_secrets(hidden_detail), post_images(path)), found_items(id, item_name, brand, colour, description, place, found_date, status, desks(name, location), categories(name, show_photo), found_private(hidden_detail, shelf, receipt_no), post_images(path)), notifications(id, email_status, created_at)',
+      { count: 'exact' }
     )
     .order('score', { ascending: false })
-    .limit(100);
+    .order('id', { ascending: false })
+    .range(from, to);
+
+  if (state) {
+    query = query.eq('state', state);
+  }
+
+  const { data, error, count } = await query;
   if (error) throw new Error(error.message);
-  return (data ?? []) as unknown as MatchRow[];
+  const rows = (data ?? []) as unknown as MatchRow[];
+  return { rows, total: count ?? rows.length };
 }
 
 export async function decideMatch(matchId: string, confirm: boolean): Promise<void> {
@@ -375,6 +413,17 @@ export async function fetchAdminDashboard() {
       supabase.from('returns').select('id', { count: 'exact', head: true }).is('cancelled_at', null),
       supabase.from('matches').select('id', { count: 'exact', head: true }).eq('state', 'suggested'),
     ]);
+  const firstError = [
+    lostOpen.error,
+    foundOpen.error,
+    foundPending.error,
+    foundExpired.error,
+    returnsAll.error,
+    matchesSuggested.error,
+  ].find(Boolean);
+  if (firstError) {
+    throw new Error(firstError.message);
+  }
   return {
     lostOpen: lostOpen.count ?? 0,
     foundOpen: foundOpen.count ?? 0,
@@ -385,16 +434,23 @@ export async function fetchAdminDashboard() {
   };
 }
 
-export async function fetchAdminLostPosts(): Promise<AdminLostRow[]> {
-  const { data, error } = await supabase
+export async function fetchAdminLostPosts(
+  page = 1,
+  pageSize = STAFF_ADMIN_PAGE_SIZE
+): Promise<PaginatedResult<AdminLostRow>> {
+  const from = Math.max(0, (page - 1) * pageSize);
+  const to = from + pageSize - 1;
+  const { data, error, count } = await supabase
     .from('lost_posts')
     .select(
-      'id, item_name, category_id, brand, colour, description, poster_name, place, lost_date, status, created_at, categories(id, name, show_photo), lost_secrets(hidden_detail), post_images(path)'
+      'id, item_name, category_id, brand, colour, description, poster_name, place, lost_date, status, created_at, categories(id, name, show_photo), lost_secrets(hidden_detail), post_images(path)',
+      { count: 'exact' }
     )
     .order('created_at', { ascending: false })
-    .limit(100);
+    .range(from, to);
   if (error) throw new Error(error.message);
-  return (data ?? []) as unknown as AdminLostRow[];
+  const rows = (data ?? []) as unknown as AdminLostRow[];
+  return { rows, total: count ?? rows.length };
 }
 
 export async function updateFoundItem(input: {
@@ -426,28 +482,42 @@ export async function updateFoundItem(input: {
   if (error) throw new Error(error.message);
 }
 
-export async function fetchAdminFoundItems(): Promise<StaffFoundRow[]> {
-  const { data, error } = await supabase
+export async function fetchAdminFoundItems(
+  page = 1,
+  pageSize = STAFF_ADMIN_PAGE_SIZE
+): Promise<PaginatedResult<StaffFoundRow>> {
+  const from = Math.max(0, (page - 1) * pageSize);
+  const to = from + pageSize - 1;
+  const { data, error, count } = await supabase
     .from('found_items')
     .select(
-      'id, item_name, category_id, brand, colour, description, place, found_date, desk_id, status, created_at, categories(id, name, show_photo), desks(id, name, location), found_private(hidden_detail, shelf, receipt_no, transfer_to, transfer_by), post_images(path)'
+      'id, item_name, category_id, brand, colour, description, place, found_date, desk_id, status, created_at, categories(id, name, show_photo), desks(id, name, location), found_private(hidden_detail, shelf, receipt_no, transfer_to, transfer_by), post_images(path)',
+      { count: 'exact' }
     )
     .order('created_at', { ascending: false })
-    .limit(100);
+    .range(from, to);
   if (error) throw new Error(error.message);
-  return (data ?? []) as unknown as StaffFoundRow[];
+  const rows = (data ?? []) as unknown as StaffFoundRow[];
+  return { rows, total: count ?? rows.length };
 }
 
-export async function fetchAdminReturns(): Promise<ReturnRow[]> {
-  const { data, error } = await supabase
+export async function fetchAdminReturns(
+  page = 1,
+  pageSize = STAFF_ADMIN_PAGE_SIZE
+): Promise<PaginatedResult<ReturnRow>> {
+  const from = Math.max(0, (page - 1) * pageSize);
+  const to = from + pageSize - 1;
+  const { data, error, count } = await supabase
     .from('returns')
     .select(
-      'id, found_item_id, lost_post_id, receiver_name, college_id, department, phone, email, photo_path, verification_note, created_at, cancelled_at, cancel_reason, found_items(item_name, place)'
+      'id, found_item_id, lost_post_id, receiver_name, college_id, department, phone, email, photo_path, verification_note, created_at, cancelled_at, cancel_reason, found_items(item_name, place)',
+      { count: 'exact' }
     )
     .order('created_at', { ascending: false })
-    .limit(100);
+    .range(from, to);
   if (error) throw new Error(error.message);
-  return (data ?? []) as unknown as ReturnRow[];
+  const rows = (data ?? []) as unknown as ReturnRow[];
+  return { rows, total: count ?? rows.length };
 }
 
 export async function reopenReturn(returnId: string, reason: string): Promise<void> {
@@ -574,14 +644,20 @@ export async function upsertDesk(input: {
   return Number(data);
 }
 
-export async function fetchAuditLog(): Promise<AuditLogRow[]> {
-  const { data, error } = await supabase
+export async function fetchAuditLog(
+  page = 1,
+  pageSize = STAFF_ADMIN_PAGE_SIZE
+): Promise<PaginatedResult<AuditLogRow>> {
+  const from = Math.max(0, (page - 1) * pageSize);
+  const to = from + pageSize - 1;
+  const { data, error, count } = await supabase
     .from('audit_log')
-    .select('id, actor, action, target, reason, at')
+    .select('id, actor, action, target, reason, at', { count: 'exact' })
     .order('id', { ascending: false })
-    .limit(150);
+    .range(from, to);
   if (error) throw new Error(error.message);
-  return (data ?? []) as AuditLogRow[];
+  const rows = (data ?? []) as AuditLogRow[];
+  return { rows, total: count ?? rows.length };
 }
 
 export async function exportCsvViaEdge(

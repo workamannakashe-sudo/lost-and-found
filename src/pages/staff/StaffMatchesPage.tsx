@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { AppShell } from '../../components/AppShell';
+import { PaginationControls } from '../../components/PaginationControls';
 import { PostThumbnail } from '../../components/PostThumbnail';
 import { useToast } from '../../components/ToastContext';
 import { useAuth } from '../../contexts/AuthContext';
@@ -18,6 +19,7 @@ import {
   notifyMatchOwner,
   sendNoticeEmail,
   setMatchState,
+  STAFF_ADMIN_PAGE_SIZE,
   type MatchRow,
 } from '../../lib/staffAdminDb';
 import { cn, formatDisplayDate } from '../../lib/utils';
@@ -27,6 +29,8 @@ export function StaffMatchesPage() {
   const { showToast } = useToast();
 
   const [matches, setMatches] = useState<MatchRow[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
   const [filter, setFilter] = useState<'suggested' | 'confirmed' | 'rejected'>('suggested');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -37,14 +41,15 @@ export function StaffMatchesPage() {
     setLoading(true);
     setError('');
     try {
-      const rows = await fetchMatches();
-      setMatches(rows);
+      const res = await fetchMatches(page, STAFF_ADMIN_PAGE_SIZE, filter);
+      setMatches(res.rows);
+      setTotal(res.total);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load matches.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [page, filter]);
 
   useEffect(() => {
     load();
@@ -126,8 +131,8 @@ export function StaffMatchesPage() {
           if (url) {
             const resp = await fetch(url);
             if (resp.ok) {
-              await attachClipEmbeddingInBackground('lost', m.lost_post_id, await resp.blob());
-              processed++;
+              const saved = await attachClipEmbeddingInBackground('lost', m.lost_post_id, await resp.blob());
+              if (saved) processed++;
             }
           }
         }
@@ -136,13 +141,13 @@ export function StaffMatchesPage() {
           if (url) {
             const resp = await fetch(url);
             if (resp.ok) {
-              await attachClipEmbeddingInBackground('found', m.found_item_id, await resp.blob());
-              processed++;
+              const saved = await attachClipEmbeddingInBackground('found', m.found_item_id, await resp.blob());
+              if (saved) processed++;
             }
           }
         }
       }
-      showToast(`Image scoring finished (${processed} photos processed).`, 'success');
+      showToast(`Image scoring finished (${processed} photos saved).`, 'success');
       await load();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Image model unavailable.', 'error');
@@ -151,7 +156,7 @@ export function StaffMatchesPage() {
     }
   };
 
-  const visible = matches.filter((m) => m.state === filter);
+  const visible = matches;
 
   return (
     <AppShell>
@@ -183,13 +188,17 @@ export function StaffMatchesPage() {
             <button
               key={tab}
               type="button"
-              onClick={() => setFilter(tab)}
+              onClick={() => {
+                setFilter(tab);
+                setPage(1);
+              }}
               className={cn(
                 'min-h-[38px] rounded-[12px] px-3 text-xs font-semibold capitalize',
                 filter === tab ? 'bg-[#5a87b4] text-white' : 'text-slate-700'
               )}
             >
-              {tab} ({matches.filter((m) => m.state === tab).length})
+              {tab}
+              {filter === tab ? ` (${total})` : ''}
             </button>
           ))}
           </div>
@@ -368,6 +377,13 @@ export function StaffMatchesPage() {
           })}
         </div>
       )}
+
+      <PaginationControls
+        page={page}
+        total={total}
+        pageSize={STAFF_ADMIN_PAGE_SIZE}
+        onPageChange={setPage}
+      />
     </AppShell>
   );
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, Check, Edit3, EyeOff, Loader2, RotateCcw, X } from 'lucide-react';
 import { AdminLayout } from './AdminLayout';
+import { PaginationControls } from '../../components/PaginationControls';
 import { PostThumbnail } from '../../components/PostThumbnail';
 import { useToast } from '../../components/ToastContext';
 import { fetchCategories, updateLostPost } from '../../lib/db';
@@ -13,6 +14,7 @@ import {
   hidePostItem,
   reopenReturn,
   setMatchState,
+  STAFF_ADMIN_PAGE_SIZE,
   updateFoundItem,
   type AdminLostRow,
   type MatchRow,
@@ -25,6 +27,8 @@ import type { Category } from '../../types';
 export function AdminLostPage() {
   const { showToast } = useToast();
   const [rows, setRows] = useState<AdminLostRow[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -46,14 +50,15 @@ export function AdminLostPage() {
 
   const load = useCallback(() => {
     setLoading(true);
-    Promise.all([fetchAdminLostPosts(), fetchCategories()])
-      .then(([losts, cats]) => {
-        setRows(losts);
+    Promise.all([fetchAdminLostPosts(page), fetchCategories()])
+      .then(([lostRes, cats]) => {
+        setRows(lostRes.rows);
+        setTotal(lostRes.total);
         setCategories(cats);
       })
       .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [page]);
 
   useEffect(() => {
     load();
@@ -185,6 +190,12 @@ export function AdminLostPage() {
               </div>
             );
           })}
+          <PaginationControls
+            page={page}
+            total={total}
+            pageSize={STAFF_ADMIN_PAGE_SIZE}
+            onPageChange={setPage}
+          />
         </div>
       )}
 
@@ -347,6 +358,8 @@ export function AdminLostPage() {
 export function AdminFoundPage() {
   const { showToast } = useToast();
   const [rows, setRows] = useState<StaffFoundRow[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -369,14 +382,15 @@ export function AdminFoundPage() {
 
   const load = useCallback(() => {
     setLoading(true);
-    Promise.all([fetchAdminFoundItems(), fetchCategories()])
-      .then(([items, cats]) => {
-        setRows(items);
+    Promise.all([fetchAdminFoundItems(page), fetchCategories()])
+      .then(([itemsRes, cats]) => {
+        setRows(itemsRes.rows);
+        setTotal(itemsRes.total);
         setCategories(cats);
       })
       .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [page]);
 
   useEffect(() => {
     load();
@@ -537,6 +551,12 @@ export function AdminFoundPage() {
               </div>
             );
           })}
+          <PaginationControls
+            page={page}
+            total={total}
+            pageSize={STAFF_ADMIN_PAGE_SIZE}
+            onPageChange={setPage}
+          />
         </div>
       )}
 
@@ -740,6 +760,8 @@ export function AdminFoundPage() {
 export function AdminReturnedPage() {
   const { showToast } = useToast();
   const [rows, setRows] = useState<ReturnRow[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reopenTarget, setReopenTarget] = useState<ReturnRow | null>(null);
@@ -748,11 +770,14 @@ export function AdminReturnedPage() {
 
   const load = useCallback(() => {
     setLoading(true);
-    fetchAdminReturns()
-      .then(setRows)
+    fetchAdminReturns(page)
+      .then((res) => {
+        setRows(res.rows);
+        setTotal(res.total);
+      })
       .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [page]);
 
   useEffect(() => {
     load();
@@ -821,6 +846,12 @@ export function AdminReturnedPage() {
               )}
             </div>
           ))}
+          <PaginationControls
+            page={page}
+            total={total}
+            pageSize={STAFF_ADMIN_PAGE_SIZE}
+            onPageChange={setPage}
+          />
         </div>
       )}
 
@@ -866,17 +897,22 @@ export function AdminReturnedPage() {
 export function AdminMatchesPage() {
   const { showToast } = useToast();
   const [rows, setRows] = useState<MatchRow[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(() => {
     setLoading(true);
-    fetchMatches()
-      .then(setRows)
+    fetchMatches(page)
+      .then((res) => {
+        setRows(res.rows);
+        setTotal(res.total);
+      })
       .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [page]);
 
   useEffect(() => {
     load();
@@ -959,6 +995,12 @@ export function AdminMatchesPage() {
               </div>
             </div>
           ))}
+          <PaginationControls
+            page={page}
+            total={total}
+            pageSize={STAFF_ADMIN_PAGE_SIZE}
+            onPageChange={setPage}
+          />
         </div>
       )}
     </AdminLayout>

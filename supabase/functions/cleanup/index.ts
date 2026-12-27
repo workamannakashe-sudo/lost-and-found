@@ -66,7 +66,7 @@ Deno.serve(async (req) => {
       if (rows.length < PAGE_SIZE) break;
     }
 
-    // 2. Paginate ALL linked post_images paths (handles > 1,000 rows safely)
+    // 2. Paginate ALL linked post_images paths and active return photo_paths
     const linkedSet = new Set<string>();
     for (let offset = 0; ; offset += PAGE_SIZE) {
       const { data, error } = await adminClient
@@ -85,50 +85,81 @@ Deno.serve(async (req) => {
       if (rows.length < PAGE_SIZE) break;
     }
 
-    // 3. Paginate ALL folders & files in post-images storage bucket
-    const cutoff1d = Date.now() - 24 * 60 * 60 * 1000;
-    const folderNames: string[] = [];
+    const linkedReturnSet = new Set<string>();
     for (let offset = 0; ; offset += PAGE_SIZE) {
-      const { data, error } = await adminClient.storage
-        .from('post-images')
-        .list('', { limit: PAGE_SIZE, offset, sortBy: { column: 'name', order: 'asc' } });
+      const { data, error } = await adminClient
+        .from('returns')
+        .select('photo_path')
+        .not('photo_path', 'is', null)
+        .order('id', { ascending: true })
+        .range(offset, offset + PAGE_SIZE - 1);
 
       if (error) {
-        return json({ error: `Failed to list post-images folders: ${error.message}`, deleted: 0 }, 500);
+        return json({ error: `Failed to query returns photo_path: ${error.message}`, deleted: 0 }, 500);
       }
-      const items = data ?? [];
-      for (const item of items) {
-        if (item.name && !item.metadata) {
-          folderNames.push(item.name);
-        }
+      const rows = (data ?? []) as Array<{ photo_path: string | null }>;
+      for (const r of rows) {
+        if (r.photo_path) linkedReturnSet.add(r.photo_path);
       }
-      if (items.length < PAGE_SIZE) break;
+      if (rows.length < PAGE_SIZE) break;
     }
 
-    const orphanPaths: string[] = [];
-    for (const folder of folderNames) {
+    // 3. Helper to find orphan files (>24h old and not in DB) across a bucket
+    const cutoff1d = Date.now() - 24 * 60 * 60 * 1000;
+    const scanBucketOrphans = async (bucket: string, linked: Set<string>): Promise<string[]> => {
+      const folderNames: string[] = [];
       for (let offset = 0; ; offset += PAGE_SIZE) {
         const { data, error } = await adminClient.storage
-          .from('post-images')
-          .list(folder, { limit: PAGE_SIZE, offset, sortBy: { column: 'name', order: 'asc' } });
+          .from(bucket)
+          .list('', { limit: PAGE_SIZE, offset, sortBy: { column: 'name', order: 'asc' } });
 
         if (error) {
-          return json(
-            { error: `Failed to list post-images/${folder}: ${error.message}`, deleted: 0 },
-            500
-          );
+          throw new Error(`Failed to list ${bucket} folders: ${error.message}`);
         }
-        const files = data ?? [];
-        for (const file of files) {
-          if (!file.name) continue;
-          const fullPath = `${folder}/${file.name}`;
-          const createdMs = file.created_at ? new Date(file.created_at).getTime() : Date.now();
-          if (!linkedSet.has(fullPath) && createdMs < cutoff1d) {
-            orphanPaths.push(fullPath);
+        const items = data ?? [];
+        for (const item of items) {
+          if (item.name && !item.metadata) {
+            folderNames.push(item.name);
           }
         }
-        if (files.length < PAGE_SIZE) break;
+        if (items.length < PAGE_SIZE) break;
       }
+
+      const orphans: string[] = [];
+      for (const folder of folderNames) {
+        for (let offset = 0; ; offset += PAGE_SIZE) {
+          const { data, error } = await adminClient.storage
+            .from(bucket)
+            .list(folder, { limit: PAGE_SIZE, offset, sortBy: { column: 'name', order: 'asc' } });
+
+          if (error) {
+            throw new Error(`Failed to list ${bucket}/${folder}: ${error.message}`);
+          }
+          const files = data ?? [];
+          for (const file of files) {
+            if (!file.name) continue;
+            const fullPath = `${folder}/${file.name}`;
+            const createdMs = file.created_at ? new Date(file.created_at).getTime() : Date.now();
+            if (!linked.has(fullPath) && createdMs < cutoff1d) {
+              orphans.push(fullPath);
+            }
+          }
+          if (files.length < PAGE_SIZE) break;
+        }
+      }
+      return orphans;
+    };
+
+    let orphanPaths: string[] = [];
+    let orphanReturnPaths: string[] = [];
+    try {
+      orphanPaths = await scanBucketOrphans('post-images', linkedSet);
+      orphanReturnPaths = await scanBucketOrphans('return-photos', linkedReturnSet);
+    } catch (scanErr) {
+      return json(
+        { error: scanErr instanceof Error ? scanErr.message : 'Bucket scan failed', deleted: 0 },
+        500
+      );
     }
 
     // ===== PHASE B: Delete files only after all reads succeeded; clear photo_path ONLY after file removal =====
@@ -229,12 +260,36 @@ Deno.serve(async (req) => {
       deletedOrphanPostImages += batch.length;
     }
 
+    let deletedOrphanReturnPhotos = 0;
+    for (let i = 0; i < orphanReturnPaths.length; i += REMOVE_BATCH) {
+      const batch = orphanReturnPaths.slice(i, i + REMOVE_BATCH);
+      const { error: removeErr } = await adminClient.storage
+        .from('return-photos')
+        .remove(batch);
+
+      if (removeErr) {
+        return json(
+          {
+            error: `Failed to remove orphan return-photos batch: ${removeErr.message}`,
+            deletedReturnPhotos,
+            skippedReturnPhotos,
+            deletedOrphanPostImages,
+            deletedOrphanReturnPhotos,
+          },
+          500
+        );
+      }
+      deletedOrphanReturnPhotos += batch.length;
+    }
+
     return json({
       ok: true,
       linkedPostImagesScanned: linkedSet.size,
+      linkedReturnPhotosScanned: linkedReturnSet.size,
       deletedReturnPhotos,
       skippedReturnPhotos,
       deletedOrphanPostImages,
+      deletedOrphanReturnPhotos,
     });
   } catch (err) {
     return json(
