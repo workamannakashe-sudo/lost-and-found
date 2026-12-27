@@ -16,9 +16,16 @@ import { describe, expect, it } from 'vitest';
  *   TEST_SUPER_ADMIN_EMAIL
  */
 
+const PROD_PROJECT_REF = 'jkehybowzmcyxzhdlnop';
 const url = process.env.TEST_SUPABASE_URL ?? '';
 const anonKey = process.env.TEST_SUPABASE_ANON_KEY ?? '';
 const hasTestProject = Boolean(url && anonKey);
+
+if (hasTestProject && url.includes(PROD_PROJECT_REF)) {
+  throw new Error(
+    `Refusing to run integration tests against production project (${PROD_PROJECT_REF}). Use a separate TEST Supabase project.`
+  );
+}
 
 function newClient(): SupabaseClient {
   return createClient(url, anonKey, {
