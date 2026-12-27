@@ -217,6 +217,9 @@ export async function fetchPostById(id: string): Promise<FeedItem | null> {
 export async function createLostPost(input: {
   userId: string;
   requestId: string;
+  poster_name: string;
+  college_id: string;
+  phone: string;
   item_name: string;
   category_id: number;
   brand: string;
@@ -240,6 +243,9 @@ export async function createLostPost(input: {
   const { data, error } = await supabase.rpc('create_lost_post', {
     p: {
       request_id: input.requestId,
+      poster_name: input.poster_name.trim(),
+      college_id: input.college_id.trim(),
+      phone: input.phone.trim(),
       item_name: input.item_name.trim(),
       category_id: input.category_id,
       brand: input.brand.trim(),

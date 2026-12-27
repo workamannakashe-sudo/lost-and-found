@@ -98,7 +98,54 @@ begin
   perform log_it('match_' || p_state, p_match::text);
 end $$;
 
+create or replace function public.create_lost_post(p jsonb)
+returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  v uuid;
+  v_name text;
+begin
+  perform need(1);
+  select id into v from lost_posts where request_id = (p->>'request_id')::uuid and owner_id = auth.uid();
+  if v is not null then return v; end if;
+  if (select count(*) from lost_posts where owner_id = auth.uid() and created_at > now() - interval '1 day') >= 5 then
+    raise exception 'daily limit reached';
+  end if;
+  if (p->>'lost_date')::date > current_date then
+    raise exception 'date is in the future';
+  end if;
+
+  v_name := coalesce(nullif(trim(p->>'poster_name'), ''), (select name from profiles where id = auth.uid()));
+
+  update profiles set
+    name = coalesce(nullif(trim(p->>'poster_name'), ''), name),
+    college_id = coalesce(nullif(trim(p->>'college_id'), ''), college_id),
+    phone = case when nullif(trim(p->>'phone'), '') is not null then trim(p->>'phone') else phone end
+  where id = auth.uid();
+
+  insert into lost_posts(owner_id, poster_name, item_name, category_id, brand, colour, description, place, lost_date, request_id)
+  values (
+    auth.uid(),
+    v_name,
+    trim(p->>'item_name'),
+    (p->>'category_id')::int,
+    coalesce(p->>'brand',''),
+    coalesce(p->>'colour',''),
+    coalesce(p->>'description',''),
+    p->>'place',
+    (p->>'lost_date')::date,
+    (p->>'request_id')::uuid
+  )
+  returning id into v;
+
+  insert into lost_secrets values (v, coalesce(p->>'hidden_detail',''));
+  perform refresh_matches(v, null);
+  perform log_it('lost_created', v::text);
+  return v;
+end $$;
+
 revoke execute on function
+  public.create_lost_post(jsonb),
   public.update_lost_post(uuid, jsonb),
   public.delete_lost_post(uuid, text),
   public.delete_found_item(uuid, text),
@@ -106,6 +153,7 @@ revoke execute on function
 from public, anon, authenticated;
 
 grant execute on function
+  public.create_lost_post(jsonb),
   public.update_lost_post(uuid, jsonb),
   public.delete_lost_post(uuid, text),
   public.delete_found_item(uuid, text),
