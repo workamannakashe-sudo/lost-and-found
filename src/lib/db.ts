@@ -12,6 +12,18 @@ import type {
 
 const signedUrlCache = new Map<string, { url: string; expiresAt: number }>();
 
+/**
+ * Strips PostgREST `.or()` logic-tree and ILIKE wildcard metacharacters so user
+ * search text cannot break query parsing or inject extra filter predicates.
+ */
+export function sanitizeSearchTerm(raw: string): string {
+  return raw
+    .replace(/[,()*\\"'%_]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80);
+}
+
 export async function getSignedPostImageUrl(path: string | null | undefined): Promise<string> {
   if (!path) return '';
   if (path.startsWith('/') || path.startsWith('http://') || path.startsWith('https://')) {
@@ -57,7 +69,8 @@ export async function fetchFeedItems(
 ): Promise<{ items: FeedItem[]; total: number }> {
   const from = Math.max(0, (page - 1) * PAGE_SIZE);
   const to = from + PAGE_SIZE - 1;
-  const search = filters.search.trim();
+  const search = sanitizeSearchTerm(filters.search);
+  const placeFilter = sanitizeSearchTerm(filters.place);
 
   if (filters.tab === 'found') {
     let query = supabase
@@ -71,7 +84,7 @@ export async function fetchFeedItems(
       .range(from, to);
 
     if (filters.categoryId) query = query.eq('category_id', Number(filters.categoryId));
-    if (filters.place.trim()) query = query.ilike('place', `%${filters.place.trim()}%`);
+    if (placeFilter) query = query.ilike('place', `%${placeFilter}%`);
     if (filters.date) query = query.eq('found_date', filters.date);
     if (search) {
       query = query.or(
@@ -117,7 +130,7 @@ export async function fetchFeedItems(
     .range(from, to);
 
   if (filters.categoryId) query = query.eq('category_id', Number(filters.categoryId));
-  if (filters.place.trim()) query = query.ilike('place', `%${filters.place.trim()}%`);
+  if (placeFilter) query = query.ilike('place', `%${placeFilter}%`);
   if (filters.date) query = query.eq('lost_date', filters.date);
   if (search) {
     query = query.or(
